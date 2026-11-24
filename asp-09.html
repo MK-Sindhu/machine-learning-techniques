@@ -1,0 +1,1295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Part 9 · Frequency-domain features · Audio for ML · MLT Notes</title>
+<meta name="description" content="Notes on Valerio Velardo's Audio Signal Processing for Machine Learning, Part 9 (videos 21 to 23): band energy ratio, spectral centroid and bandwidth, with band energy ratio coded from scratch in NumPy and the other two extracted with librosa.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232647C9%22/%3E%3Cpath d=%22M7 23 L13 9 L16 17 L19 9 L25 23%22 fill=%22none%22 stroke=%22white%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="notes.css">
+<script src="theme.js"></script>
+<script>
+window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner gutter">
+    <!-- PARTNAV:START --><nav class="partnav" aria-label="Parts"><a href="index.html#audio">All notes</a><span class="sep">/</span><span>Audio for ML · Part 9 of 9</span><span class="sep">·</span><a href="asp-08.html">← Part 8</a></nav><!-- PARTNAV:END -->
+    <div class="eyebrow">Valerio Velardo · Audio Signal Processing for ML</div>
+    <h1>Frequency-domain features: band energy ratio, spectral centroid and bandwidth</h1>
+    <p class="lede">Three features read off a spectrogram frame by frame: how much power sits below a split frequency, where the spectrum's centre of gravity lies, and how far the energy spreads around it. Valerio derives all three, codes band energy ratio from scratch in NumPy, takes the other two from librosa, and compares classical, rock and jazz clips.</p>
+    <div class="meta">
+      <span><b>Part 9</b> of 9</span>
+      <span>Teacher <b>Valerio Velardo</b></span>
+      <span>Videos <b>V21–V23</b></span>
+      <span>About <b>62 min</b> of video</span>
+    </div>
+    <div class="watch">
+      <a class="btn solid" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · Frequency-domain features</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · Band energy ratio from scratch</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=j6NTatoi928" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · Centroid and bandwidth in librosa</a>
+    </div>
+  </div>
+</header>
+
+<div class="page gutter">
+  <nav class="toc" aria-label="Contents">
+    <div>
+      <h4>V21 · Frequency-domain features</h4>
+      <ul>
+        <li><a href="#fd-overview">Spectrogram to features</a></li>
+        <li><a href="#ber">Band energy ratio</a></li>
+        <li><a href="#centroid">Spectral centroid</a></li>
+        <li><a href="#bandwidth">Bandwidth</a></li>
+        <li><a href="#one-frame">Try it: one frame</a></li>
+        <li><a href="#fd-era">Then and now</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V22 · BER from scratch</h4>
+      <ul>
+        <li><a href="#ber-setup">Load and STFT</a></li>
+        <li><a href="#split-bin">Split frequency to bin</a></li>
+        <li><a href="#ber-function">The BER function</a></li>
+        <li><a href="#ber-run">Run it</a></li>
+        <li><a href="#ber-plot">Classical vs rock</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V23 · Centroid and bandwidth</h4>
+      <ul>
+        <li><a href="#sc-librosa">Centroid in librosa</a></li>
+        <li><a href="#sc-plot">Centroid across genres</a></li>
+        <li><a href="#bw-librosa">Bandwidth in librosa</a></li>
+        <li><a href="#compare">Try it: curves over time</a></li>
+        <li><a href="#series-end">End of the series</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Revision</h4>
+      <ul>
+        <li><a href="#terms">Key terms</a></li>
+        <li><a href="#test">Test yourself</a></li>
+        <li><a href="index.html#audio">All notes</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <div class="glance" id="glance">
+      <h2>At a glance</h2>
+      <ul>
+        <li>Frequency-domain features come from the spectrogram: waveform → STFT → one feature value per frame. Notation: \(m_t(n)\) is the magnitude at frequency bin \(n\) and frame \(t\); \(N\) is the number of bins.</li>
+        <li><dfn>Band energy ratio</dfn> divides the power below a <b>split frequency</b> \(F\) by the power above it. It measures how dominant the low frequencies are. 2000 Hz is a usual split.</li>
+        <li><dfn>Spectral centroid</dfn> is the magnitude-weighted mean of the bins, the spectrum's centre of gravity. It tracks how bright a sound is.</li>
+        <li><dfn>Bandwidth</dfn>, also called spectral spread, is the magnitude-weighted mean distance of the bins from the centroid. It grows when energy spreads over many bands.</li>
+        <li>In Python: BER from scratch (map 2000 Hz to bin 185, square, transpose, loop over frames); centroid and bandwidth from <code>librosa.feature</code>. The classical clip has a high BER and a low centroid and bandwidth; the rock clip shows the opposite.</li>
+      </ul>
+    </div>
+
+    <!-- ============ V21 ============ -->
+    <section id="fd-overview">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=33s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 0:33</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=96s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 1:36 the pipeline</a>
+        </div>
+        <h2>From a spectrogram to frame-wise features</h2>
+      </div>
+      <p>The previous videos ended with MFCCs (<a href="asp-08.html">Part 8</a>). With the Fourier transform and the short-time Fourier transform in hand (<a href="asp-04.html">Part 4</a> to <a href="asp-06.html">Part 6</a>), we can now move to the frequency domain and compute features there.</p>
+      <p>This video covers three of them: the <b>band energy ratio</b> (BER), the <b>spectral centroid</b> (SC) and the <b>bandwidth</b> (BW). Many more frequency-domain features exist. These three are a solid starting set.</p>
+      <p>In simplified form, the extraction pipeline starts from the waveform, applies the STFT to get a spectrogram, and runs a feature computation on the spectrogram to get the feature. The full pipeline, with framing and aggregation, was the subject of the "how to extract audio features" video in <a href="asp-02.html">Part 2</a>. To follow this part you need to be comfortable with the STFT and with what a spectrogram is (<a href="asp-06.html">Part 6</a>).</p>
+
+      <figure>
+        <div class="fig-scroll">
+<svg class="dg" viewBox="0 0 720 230" role="img" aria-label="A waveform goes through the STFT to a spectrogram grid of frequency bins by frames. One frame is highlighted, and one cell in it is the magnitude m sub t of n. Feature computation turns each frame into one value, giving a row of values over time.">
+<defs><marker id="asp09-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="d-plot" x="16" y="70" width="130" height="100"/>
+<path class="d-ln-acc" style="stroke-width:1.4" d="M22 120 L23 119.1 L24 117 L25 114.6 L26 113.6 L27 114.9 L28 118.9 L29 124.9 L30 131.3 L31 135.9 L32 136.8 L33 133 L34 124.5 L35 113.3 L36 102.1 L37 94.1 L38 92.2 L39 97.7 L40 109.9 L41 126.3 L42 142.8 L43 155 L44 156.9 L45 149.1 L46 134.6 L47 117.3 L48 101.5 L49 91.2 L50 88.4 L51 93.5 L52 104.8 L53 119.2 L54 133.1 L55 143 L56 146.8 L57 143.8 L58 135.2 L59 123.3 L60 111.2 L61 101.9 L62 97.5 L63 98.9 L64 105.3 L65 115 L66 125.4 L67 133.9 L68 138.6 L69 138.5 L70 133.8 L71 126.1 L72 117.2 L73 109.5 L74 104.8 L75 104 L76 107.2 L77 113.3 L78 120.8 L79 127.6 L80 132.3 L81 133.6 L82 131.6 L83 126.9 L84 120.7 L85 114.6 L86 110.2 L87 108.5 L88 109.6 L89 113.2 L90 118.3 L91 123.5 L92 127.6 L93 129.6 L94 129.2 L95 126.5 L96 122.4 L97 117.9 L98 114.2 L99 112 L100 112 L101 113.9 L102 117.2 L103 121 L104 124.4 L105 126.5 L106 126.9 L107 125.6 L108 123 L109 119.8 L110 116.8 L111 114.8 L112 114.1 L113 114.9 L114 116.9 L115 119.6 L116 122.2 L117 124.1 L118 125 L119 124.5 L120 123 L121 120.9 L122 118.6 L123 116.8 L124 115.9 L125 116 L126 117.1 L127 118.9 L128 120.8 L129 122.4 L130 123.4 L131 123.5 L132 122.7 L133 121.3 L134 119.7 L135 118.2 L136 117.2 L137 117 L138 117.5 L139 118.6 L140 120"/>
+<text class="d-t" x="81" y="192" text-anchor="middle">waveform</text>
+<line class="d-ln" x1="152" y1="120" x2="194" y2="120" marker-end="url(#asp09-ah)"/>
+<text class="d-s" x="173" y="110" text-anchor="middle">STFT</text>
+<rect x="204" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.63"/>
+<rect x="204" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.45"/>
+<rect x="204" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.31"/>
+<rect x="204" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.20"/>
+<rect x="204" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.21"/>
+<rect x="204" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.16"/>
+<rect x="204" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.11"/>
+<rect x="204" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="204" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="204" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.05"/>
+<rect x="219" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.64"/>
+<rect x="219" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.35"/>
+<rect x="219" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.38"/>
+<rect x="219" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.22"/>
+<rect x="219" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.17"/>
+<rect x="219" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.11"/>
+<rect x="219" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.15"/>
+<rect x="219" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.11"/>
+<rect x="219" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="219" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="234" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.50"/>
+<rect x="234" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.41"/>
+<rect x="234" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.24"/>
+<rect x="234" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.28"/>
+<rect x="234" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.16"/>
+<rect x="234" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.11"/>
+<rect x="234" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.12"/>
+<rect x="234" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="234" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="234" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.06"/>
+<rect x="249" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.60"/>
+<rect x="249" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.47"/>
+<rect x="249" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.30"/>
+<rect x="249" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.20"/>
+<rect x="249" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.24"/>
+<rect x="249" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.14"/>
+<rect x="249" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.14"/>
+<rect x="249" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="249" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="249" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="264" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.77"/>
+<rect x="264" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.52"/>
+<rect x="264" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.42"/>
+<rect x="264" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.23"/>
+<rect x="264" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.21"/>
+<rect x="264" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.19"/>
+<rect x="264" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.11"/>
+<rect x="264" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.13"/>
+<rect x="264" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.11"/>
+<rect x="264" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="279" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.60"/>
+<rect x="279" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.42"/>
+<rect x="279" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.42"/>
+<rect x="279" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.24"/>
+<rect x="279" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.15"/>
+<rect x="279" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.12"/>
+<rect x="279" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.13"/>
+<rect x="279" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.12"/>
+<rect x="279" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.08"/>
+<rect x="279" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="294" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.73"/>
+<rect x="294" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.41"/>
+<rect x="294" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.37"/>
+<rect x="294" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.27"/>
+<rect x="294" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.21"/>
+<rect x="294" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.13"/>
+<rect x="294" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="294" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="294" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="294" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="309" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.59"/>
+<rect x="309" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.39"/>
+<rect x="309" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.28"/>
+<rect x="309" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.31"/>
+<rect x="309" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.23"/>
+<rect x="309" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.15"/>
+<rect x="309" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.14"/>
+<rect x="309" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.11"/>
+<rect x="309" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="309" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="324" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.77"/>
+<rect x="324" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.56"/>
+<rect x="324" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.35"/>
+<rect x="324" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.30"/>
+<rect x="324" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.19"/>
+<rect x="324" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.14"/>
+<rect x="324" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="324" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.12"/>
+<rect x="324" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="324" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.05"/>
+<rect x="339" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.79"/>
+<rect x="339" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.50"/>
+<rect x="339" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.44"/>
+<rect x="339" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.22"/>
+<rect x="339" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.19"/>
+<rect x="339" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.15"/>
+<rect x="339" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.13"/>
+<rect x="339" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="339" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="339" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.07"/>
+<rect x="354" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.88"/>
+<rect x="354" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.59"/>
+<rect x="354" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.38"/>
+<rect x="354" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.25"/>
+<rect x="354" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.27"/>
+<rect x="354" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.17"/>
+<rect x="354" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.15"/>
+<rect x="354" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.08"/>
+<rect x="354" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.08"/>
+<rect x="354" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.09"/>
+<rect x="369" y="184" width="15" height="16" style="fill: var(--accent); fill-opacity:0.82"/>
+<rect x="369" y="168" width="15" height="16" style="fill: var(--accent); fill-opacity:0.53"/>
+<rect x="369" y="152" width="15" height="16" style="fill: var(--accent); fill-opacity:0.36"/>
+<rect x="369" y="136" width="15" height="16" style="fill: var(--accent); fill-opacity:0.29"/>
+<rect x="369" y="120" width="15" height="16" style="fill: var(--accent); fill-opacity:0.25"/>
+<rect x="369" y="104" width="15" height="16" style="fill: var(--accent); fill-opacity:0.15"/>
+<rect x="369" y="88" width="15" height="16" style="fill: var(--accent); fill-opacity:0.14"/>
+<rect x="369" y="72" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="369" y="56" width="15" height="16" style="fill: var(--accent); fill-opacity:0.10"/>
+<rect x="369" y="40" width="15" height="16" style="fill: var(--accent); fill-opacity:0.06"/>
+<rect class="d-plot" x="204" y="40" width="180" height="160"/>
+<rect x="309" y="40" width="15" height="160" style="fill:none; stroke: var(--ink); stroke-width:2"/>
+<rect class="pt-new" x="309" y="152" width="15" height="16"/>
+<line class="d-ln" x1="325" y1="160" x2="352" y2="160"/>
+<text class="d-t" x="356" y="164">mₜ(n)</text>
+<text class="d-s" x="316.5" y="32" text-anchor="middle">frame t</text>
+<text class="d-al" x="200" y="48" text-anchor="end">n = N</text>
+<text class="d-al" x="200" y="198" text-anchor="end">n = 1</text>
+<text class="d-s" x="294" y="218" text-anchor="middle">frames t →</text>
+<line class="d-ln" x1="400" y1="120" x2="466" y2="120" marker-end="url(#asp09-ah)"/>
+<text class="d-s" x="433" y="96" text-anchor="middle">feature</text>
+<text class="d-s" x="433" y="110" text-anchor="middle">computation</text>
+<text class="d-s" x="433" y="138" text-anchor="middle">per frame</text>
+<rect class="d-box" x="474" y="109" width="18" height="22"/>
+<rect class="d-box" x="493" y="109" width="18" height="22"/>
+<rect class="d-box" x="512" y="109" width="18" height="22"/>
+<rect class="d-box" x="531" y="109" width="18" height="22"/>
+<rect class="d-box" x="550" y="109" width="18" height="22"/>
+<rect class="d-box" x="569" y="109" width="18" height="22"/>
+<rect class="d-box" x="588" y="109" width="18" height="22"/>
+<rect class="d-box-acc" x="607" y="109" width="18" height="22"/>
+<rect class="d-box" x="626" y="109" width="18" height="22"/>
+<rect class="d-box" x="645" y="109" width="18" height="22"/>
+<rect class="d-box" x="664" y="109" width="18" height="22"/>
+<rect class="d-box" x="683" y="109" width="18" height="22"/>
+<text class="d-s" x="588" y="98" text-anchor="middle">one value per frame</text>
+<text class="d-t" x="588" y="154" text-anchor="middle">BERₜ, SCₜ or BWₜ</text>
+<text class="d-s" x="588" y="172" text-anchor="middle">a curve over time →</text>
+</svg>
+        </div>
+        <figcaption><b>The pipeline behind every feature in this part.</b> The STFT turns the waveform into a grid of frequency bins by frames. Each cell is a magnitude \(m_t(n)\). A feature is computed from one frame (one column) at a time, so every feature here is a curve over time with one value per frame.</figcaption>
+      </figure>
+
+      <h3>Notation <a class="ts" style="vertical-align: 3px; margin-left: 6px;" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=128s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 2:08</a></h3>
+      <ul>
+        <li>\(m_t(n)\): the magnitude of the signal at frequency bin \(n\) and frame \(t\).</li>
+        <li>\(N\): the number of frequency bins in the spectrogram. The slides count bins \(n = 1, \dots, N\).</li>
+      </ul>
+      <p class="callout">Not in the video: with frame size \(K\), the STFT keeps \(N = K/2 + 1\) bins, from 0 Hz up to the Nyquist frequency \(sr/2\). For \(K = 2048\) that is 1025 bins. Python indexes them \(0, \dots, N-1\), so bin \(n\) in code sits at \(n \cdot sr/K\) Hz.</p>
+    </section>
+
+    <section id="ber">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=160s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 2:40</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=255s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 4:15 split frequency</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=416s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 6:56 one frame</a>
+        </div>
+        <h2>Band energy ratio</h2>
+      </div>
+      <p>The band energy ratio compares the energy in the lower frequency bands with the energy in the higher ones. Read it as a measure of how dominant the low frequencies are.</p>
+      <div class="result">
+        <span class="lbl">Band energy ratio at frame t</span>
+        \[ \mathit{BER}_t = \frac{\displaystyle\sum_{n=1}^{F-1} m_t(n)^2}{\displaystyle\sum_{n=F}^{N} m_t(n)^2} \]
+      </div>
+      <p>Since BER is a ratio, the formula is a fraction. Both sums add up \(m_t(n)^2\). The squared magnitude is the <b>power</b> at frame \(t\) and bin \(n\), so BER compares powers. The two sums differ only in their ranges, and the boundary between them is \(F\), the <dfn>split frequency</dfn> (as a bin).</p>
+      <ul>
+        <li><b>Numerator</b>: bins \(1\) to \(F-1\), the power in the lower frequency bands.</li>
+        <li><b>Denominator</b>: bins \(F\) to \(N\), the power in the higher frequency bands, up to the highest bin.</li>
+      </ul>
+      <p>On a spectrogram (time across, frequency up), the split frequency is a horizontal line. Below it are the lower frequencies, above it the higher ones. Where to draw it is your choice: he shows it at 2000 Hz and notes you could move it down to around 800 Hz. A usual value is 2000 Hz.</p>
+      <p>The formula is applied to <b>one frame at a time</b>. Take a frame, add up the power above the line, add up the power below it, and divide the lower sum by the higher one. Repeat for every frame of the spectrogram and you get one BER value per frame.</p>
+
+      <figure>
+        <div class="fig-scroll">
+<svg class="dg" viewBox="0 0 720 296" role="img" aria-label="A spectrogram from 0 to 11025 hertz with a dashed split line at 2000 hertz near the bottom. One frame is outlined and drawn enlarged on the right: its part above the split holds the higher bands, the denominator; its part below holds the lower bands, the numerator. Band energy ratio equals numerator divided by denominator.">
+<defs><linearGradient id="asp09-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--accent); stop-opacity:.04"/><stop offset=".55" style="stop-color: var(--accent); stop-opacity:.1"/><stop offset=".83" style="stop-color: var(--accent); stop-opacity:.32"/><stop offset="1" style="stop-color: var(--accent); stop-opacity:.62"/></linearGradient></defs>
+<rect x="70" y="30" width="320" height="230" style="fill: url(#asp09-grad)"/>
+<line x1="70.0" y1="255.9" x2="119.4" y2="255.9" style="stroke: var(--accent); stroke-opacity:0.63; stroke-width:1.6"/>
+<line x1="125.2" y1="255.9" x2="194.3" y2="255.9" style="stroke: var(--accent); stroke-opacity:0.63; stroke-width:1.6"/>
+<line x1="199.2" y1="255.9" x2="261.3" y2="255.9" style="stroke: var(--accent); stroke-opacity:0.63; stroke-width:1.6"/>
+<line x1="269.7" y1="255.9" x2="303.2" y2="255.9" style="stroke: var(--accent); stroke-opacity:0.63; stroke-width:1.6"/>
+<line x1="313.3" y1="255.9" x2="345.5" y2="255.9" style="stroke: var(--accent); stroke-opacity:0.63; stroke-width:1.6"/>
+<line x1="354.7" y1="255.9" x2="388.9" y2="255.9" style="stroke: var(--accent); stroke-opacity:0.63; stroke-width:1.6"/>
+<line x1="70.0" y1="251.8" x2="125.5" y2="251.8" style="stroke: var(--accent); stroke-opacity:0.54; stroke-width:1.6"/>
+<line x1="139.4" y1="251.8" x2="176.8" y2="251.8" style="stroke: var(--accent); stroke-opacity:0.54; stroke-width:1.6"/>
+<line x1="183.5" y1="251.8" x2="251.1" y2="251.8" style="stroke: var(--accent); stroke-opacity:0.54; stroke-width:1.6"/>
+<line x1="266.5" y1="251.8" x2="331.1" y2="251.8" style="stroke: var(--accent); stroke-opacity:0.54; stroke-width:1.6"/>
+<line x1="339.9" y1="251.8" x2="390.0" y2="251.8" style="stroke: var(--accent); stroke-opacity:0.54; stroke-width:1.6"/>
+<line x1="70.0" y1="247.7" x2="151.5" y2="247.7" style="stroke: var(--accent); stroke-opacity:0.45; stroke-width:1.6"/>
+<line x1="159.0" y1="247.7" x2="197.6" y2="247.7" style="stroke: var(--accent); stroke-opacity:0.45; stroke-width:1.6"/>
+<line x1="203.1" y1="247.7" x2="251.6" y2="247.7" style="stroke: var(--accent); stroke-opacity:0.45; stroke-width:1.6"/>
+<line x1="265.4" y1="247.7" x2="306.2" y2="247.7" style="stroke: var(--accent); stroke-opacity:0.45; stroke-width:1.6"/>
+<line x1="317.2" y1="247.7" x2="385.5" y2="247.7" style="stroke: var(--accent); stroke-opacity:0.45; stroke-width:1.6"/>
+<line x1="70.0" y1="243.6" x2="132.9" y2="243.6" style="stroke: var(--accent); stroke-opacity:0.39; stroke-width:1.6"/>
+<line x1="137.6" y1="243.6" x2="171.2" y2="243.6" style="stroke: var(--accent); stroke-opacity:0.39; stroke-width:1.6"/>
+<line x1="177.7" y1="243.6" x2="248.5" y2="243.6" style="stroke: var(--accent); stroke-opacity:0.39; stroke-width:1.6"/>
+<line x1="257.6" y1="243.6" x2="306.5" y2="243.6" style="stroke: var(--accent); stroke-opacity:0.39; stroke-width:1.6"/>
+<line x1="317.5" y1="243.6" x2="374.7" y2="243.6" style="stroke: var(--accent); stroke-opacity:0.39; stroke-width:1.6"/>
+<line x1="382.3" y1="243.6" x2="390.0" y2="243.6" style="stroke: var(--accent); stroke-opacity:0.39; stroke-width:1.6"/>
+<line x1="70.0" y1="239.6" x2="114.6" y2="239.6" style="stroke: var(--accent); stroke-opacity:0.33; stroke-width:1.6"/>
+<line x1="125.5" y1="239.6" x2="187.1" y2="239.6" style="stroke: var(--accent); stroke-opacity:0.33; stroke-width:1.6"/>
+<line x1="201.6" y1="239.6" x2="275.3" y2="239.6" style="stroke: var(--accent); stroke-opacity:0.33; stroke-width:1.6"/>
+<line x1="282.8" y1="239.6" x2="371.6" y2="239.6" style="stroke: var(--accent); stroke-opacity:0.33; stroke-width:1.6"/>
+<line x1="377.0" y1="239.6" x2="390.0" y2="239.6" style="stroke: var(--accent); stroke-opacity:0.33; stroke-width:1.6"/>
+<line x1="70.0" y1="235.5" x2="109.1" y2="235.5" style="stroke: var(--accent); stroke-opacity:0.28; stroke-width:1.6"/>
+<line x1="119.0" y1="235.5" x2="151.3" y2="235.5" style="stroke: var(--accent); stroke-opacity:0.28; stroke-width:1.6"/>
+<line x1="163.4" y1="235.5" x2="239.2" y2="235.5" style="stroke: var(--accent); stroke-opacity:0.28; stroke-width:1.6"/>
+<line x1="250.1" y1="235.5" x2="332.6" y2="235.5" style="stroke: var(--accent); stroke-opacity:0.28; stroke-width:1.6"/>
+<line x1="340.4" y1="235.5" x2="390.0" y2="235.5" style="stroke: var(--accent); stroke-opacity:0.28; stroke-width:1.6"/>
+<line x1="70.0" y1="231.4" x2="134.8" y2="231.4" style="stroke: var(--accent); stroke-opacity:0.23; stroke-width:1.6"/>
+<line x1="144.3" y1="231.4" x2="224.7" y2="231.4" style="stroke: var(--accent); stroke-opacity:0.23; stroke-width:1.6"/>
+<line x1="240.0" y1="231.4" x2="298.4" y2="231.4" style="stroke: var(--accent); stroke-opacity:0.23; stroke-width:1.6"/>
+<line x1="310.4" y1="231.4" x2="344.1" y2="231.4" style="stroke: var(--accent); stroke-opacity:0.23; stroke-width:1.6"/>
+<line x1="356.5" y1="231.4" x2="390.0" y2="231.4" style="stroke: var(--accent); stroke-opacity:0.23; stroke-width:1.6"/>
+<line x1="70.0" y1="227.3" x2="149.3" y2="227.3" style="stroke: var(--accent); stroke-opacity:0.20; stroke-width:1.6"/>
+<line x1="156.7" y1="227.3" x2="209.9" y2="227.3" style="stroke: var(--accent); stroke-opacity:0.20; stroke-width:1.6"/>
+<line x1="221.9" y1="227.3" x2="253.3" y2="227.3" style="stroke: var(--accent); stroke-opacity:0.20; stroke-width:1.6"/>
+<line x1="262.8" y1="227.3" x2="302.9" y2="227.3" style="stroke: var(--accent); stroke-opacity:0.20; stroke-width:1.6"/>
+<line x1="308.3" y1="227.3" x2="341.8" y2="227.3" style="stroke: var(--accent); stroke-opacity:0.20; stroke-width:1.6"/>
+<line x1="355.0" y1="227.3" x2="390.0" y2="227.3" style="stroke: var(--accent); stroke-opacity:0.20; stroke-width:1.6"/>
+<line x1="70.0" y1="223.2" x2="123.5" y2="223.2" style="stroke: var(--accent); stroke-opacity:0.17; stroke-width:1.6"/>
+<line x1="137.9" y1="223.2" x2="172.7" y2="223.2" style="stroke: var(--accent); stroke-opacity:0.17; stroke-width:1.6"/>
+<line x1="182.1" y1="223.2" x2="245.1" y2="223.2" style="stroke: var(--accent); stroke-opacity:0.17; stroke-width:1.6"/>
+<line x1="259.7" y1="223.2" x2="338.9" y2="223.2" style="stroke: var(--accent); stroke-opacity:0.17; stroke-width:1.6"/>
+<line x1="353.2" y1="223.2" x2="390.0" y2="223.2" style="stroke: var(--accent); stroke-opacity:0.17; stroke-width:1.6"/>
+<line x1="70.0" y1="219.1" x2="121.5" y2="219.1" style="stroke: var(--accent); stroke-opacity:0.14; stroke-width:1.6"/>
+<line x1="136.1" y1="219.1" x2="223.6" y2="219.1" style="stroke: var(--accent); stroke-opacity:0.14; stroke-width:1.6"/>
+<line x1="229.4" y1="219.1" x2="270.0" y2="219.1" style="stroke: var(--accent); stroke-opacity:0.14; stroke-width:1.6"/>
+<line x1="276.8" y1="219.1" x2="320.8" y2="219.1" style="stroke: var(--accent); stroke-opacity:0.14; stroke-width:1.6"/>
+<line x1="330.6" y1="219.1" x2="390.0" y2="219.1" style="stroke: var(--accent); stroke-opacity:0.14; stroke-width:1.6"/>
+<line x1="70.0" y1="215.0" x2="100.2" y2="215.0" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="109.3" y1="215.0" x2="161.4" y2="215.0" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="172.2" y1="215.0" x2="259.4" y2="215.0" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="271.7" y1="215.0" x2="332.6" y2="215.0" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="344.0" y1="215.0" x2="390.0" y2="215.0" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="70.0" y1="210.9" x2="154.0" y2="210.9" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="167.3" y1="210.9" x2="249.8" y2="210.9" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="263.4" y1="210.9" x2="316.9" y2="210.9" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="325.7" y1="210.9" x2="361.9" y2="210.9" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="373.5" y1="210.9" x2="390.0" y2="210.9" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="70.0" y1="206.8" x2="112.5" y2="206.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="118.5" y1="206.8" x2="168.9" y2="206.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="173.5" y1="206.8" x2="203.5" y2="206.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="209.3" y1="206.8" x2="245.4" y2="206.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="253.8" y1="206.8" x2="285.3" y2="206.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="299.8" y1="206.8" x2="366.7" y2="206.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="372.4" y1="206.8" x2="390.0" y2="206.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="70.0" y1="202.8" x2="121.8" y2="202.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="127.3" y1="202.8" x2="208.3" y2="202.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="224.2" y1="202.8" x2="282.1" y2="202.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="291.9" y1="202.8" x2="327.1" y2="202.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="332.3" y1="202.8" x2="382.9" y2="202.8" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="70.0" y1="198.7" x2="149.7" y2="198.7" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="155.7" y1="198.7" x2="187.1" y2="198.7" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="202.5" y1="198.7" x2="264.2" y2="198.7" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="269.9" y1="198.7" x2="332.5" y2="198.7" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<line x1="336.8" y1="198.7" x2="390.0" y2="198.7" style="stroke: var(--accent); stroke-opacity:0.12; stroke-width:1.6"/>
+<rect class="d-plot" x="70" y="30" width="320" height="230"/>
+<line class="d-ln d-dash" x1="70" y1="218.3" x2="396" y2="218.3" style="stroke-width:2"/>
+<line class="d-ln d-dash" x1="464" y1="218.3" x2="510" y2="218.3" style="stroke-width:2"/>
+<rect x="346" y="30" width="12" height="230" style="fill:none; stroke: var(--ink); stroke-width:2"/>
+<text class="d-s" x="352" y="22" text-anchor="middle">frame t</text>
+<text class="d-al" x="64" y="34" text-anchor="end">11025 Hz</text>
+<text class="d-al" x="64" y="222.3" text-anchor="end">2000 Hz</text>
+<text class="d-al" x="64" y="263" text-anchor="end">0 Hz</text>
+<text class="d-s" x="78" y="210.3" style="paint-order: stroke; stroke: var(--surface); stroke-width:3px">split frequency F</text>
+<text class="d-s" x="230" y="282" text-anchor="middle">time (frames) →</text>
+<line class="d-ln-mut d-dash" x1="358" y1="30" x2="470" y2="30"/>
+<line class="d-ln-mut d-dash" x1="358" y1="260" x2="470" y2="260"/>
+<rect x="470" y="30" width="34" height="188.3" style="fill: var(--accent); fill-opacity:.1; stroke: var(--ink-2); stroke-width:1.2"/>
+<rect x="470" y="218.3" width="34" height="41.7" style="fill: var(--accent); fill-opacity:.6; stroke: var(--ink-2); stroke-width:1.2"/>
+<text class="d-t" x="518" y="104">higher bands</text>
+<text class="d-s" x="518" y="122">bins n = F … N</text>
+<text class="d-s" x="518" y="140">Σ mₜ(n)²  → denominator</text>
+<text class="d-t" x="518" y="182" style="fill: var(--accent)">BERₜ = numerator ÷ denominator</text>
+<text class="d-t" x="518" y="224">lower bands</text>
+<text class="d-s" x="518" y="241">bins n = 1 … F−1</text>
+<text class="d-s" x="518" y="258">Σ mₜ(n)²  → numerator</text>
+</svg>
+        </div>
+        <figcaption><b>Band energy ratio on a spectrogram (schematic).</b> The frequency axis is linear from 0 Hz to the Nyquist frequency 11025 Hz (\(sr\) = 22050 Hz), so a 2000 Hz split sits low: only 185 of the 1025 bins are "lower bands". In music those few bins usually carry most of the power. The outlined frame is enlarged on the right. The video's slide draws the same picture on a log frequency axis, where the split line sits higher.</figcaption>
+      </figure>
+
+      <p><b>Applications</b> <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=451s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>7:31</a>. BER is used in music and speech processing. It has been used a lot to tell music from speech, and for music classification problems such as genre and mood classification.</p>
+      <p class="callout">Not in the video: BER is above 1 when the lower bands hold more power than the higher ones. When the higher bands are nearly empty, the denominator is tiny and BER can reach thousands, so values span several orders of magnitude. A log axis helps when you plot it.</p>
+    </section>
+
+    <section id="centroid">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=489s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 8:09</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=555s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 9:15 the formula</a>
+        </div>
+        <h2>Spectral centroid</h2>
+      </div>
+      <p>A very common feature. The spectral centroid is the <b>centre of gravity of the magnitude spectrum</b>. It points to the frequency band where most of the energy is concentrated. Its appeal is that it maps well onto a prominent timbral quality, <dfn>brightness</dfn>, meaning how open or dull a sound is (timbre was introduced in <a href="asp-01.html">Part 1</a>).</p>
+      <p>Put in words, the spectral centroid is the <b>weighted mean of the frequency bins</b>. Each bin \(n\) is weighted by its magnitude at frame \(t\), and the result is divided by the sum of the weights.</p>
+      <div class="result">
+        <span class="lbl">Spectral centroid at frame t</span>
+        \[ \mathit{SC}_t = \frac{\displaystyle\sum_{n=1}^{N} m_t(n)\cdot n}{\displaystyle\sum_{n=1}^{N} m_t(n)} \]
+        <p>Numerator: each frequency bin \(n\) times its weight \(m_t(n)\). Denominator: the sum of the weights. The result is a bin number, which converts to Hz through the bin spacing.</p>
+      </div>
+      <p>Note the weights are plain magnitudes here, while BER squares them into power.</p>
+      <p><b>Applications</b> <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=615s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>10:15</a>. Audio classification and music classification. It is one of the key frequency-domain features and has been used in many applications over the years.</p>
+    </section>
+
+    <section id="bandwidth">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=649s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 10:49</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=716s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 11:56 the formula</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=787s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 13:07 spread vs concentrated</a>
+        </div>
+        <h2>Bandwidth (spectral spread)</h2>
+      </div>
+      <p>The bandwidth is derived from the spectral centroid. Think of it as the spectral range of interest around the centroid, or as the variance from the centroid. Like the centroid, it correlates with perceived timbre.</p>
+      <p>It is again a weighted mean, this time of the <b>distances of the frequency bands from the centroid</b>.</p>
+      <div class="result">
+        <span class="lbl">Bandwidth at frame t</span>
+        \[ \mathit{BW}_t = \frac{\displaystyle\sum_{n=1}^{N} \lvert n - \mathit{SC}_t\rvert\cdot m_t(n)}{\displaystyle\sum_{n=1}^{N} m_t(n)} \]
+        <p>\(\lvert n - \mathit{SC}_t\rvert\) is the distance of bin \(n\) from the centroid at frame \(t\). The weights are the magnitudes \(m_t(n)\), and the denominator is the sum of the weights, as before.</p>
+      </div>
+      <p>How it behaves:</p>
+      <ul>
+        <li>Energy <b>spread</b> across many frequency bands → \(\mathit{BW}_t\) goes <b>up</b>.</li>
+        <li>Energy <b>concentrated</b> in a few bands → \(\mathit{BW}_t\) goes <b>down</b>.</li>
+      </ul>
+      <p>This is the intuition of variance: widely spread energy, high variance; concentrated energy, low variance. That is why the bandwidth is also called <dfn>spectral spread</dfn> <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=824s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>13:44</a>. The two names mean the same thing.</p>
+
+      <figure>
+        <div class="fig-scroll">
+<svg class="dg" viewBox="0 0 720 240" role="img" aria-label="Two magnitude spectra with the same centroid at about 3000 hertz. Left: energy concentrated in a narrow peak, short bandwidth bracket. Right: energy spread over a wide hump, long bandwidth bracket.">
+<text class="d-h" x="30" y="20">Energy concentrated</text>
+<path d="M30.0 190 L30.0 190.0 L31.5 190.0 L33.0 190.0 L34.5 190.0 L36.0 190.0 L37.5 190.0 L39.0 190.0 L40.5 190.0 L42.0 190.0 L43.5 190.0 L45.0 190.0 L46.5 190.0 L48.0 190.0 L49.5 190.0 L51.0 190.0 L52.5 190.0 L54.0 190.0 L55.5 190.0 L57.0 190.0 L58.5 190.0 L60.0 190.0 L61.5 190.0 L63.0 190.0 L64.5 190.0 L66.0 190.0 L67.5 190.0 L69.0 190.0 L70.5 190.0 L72.0 190.0 L73.5 190.0 L75.0 190.0 L76.5 190.0 L78.0 190.0 L79.5 190.0 L81.0 190.0 L82.5 190.0 L84.0 189.9 L85.5 189.9 L87.0 189.9 L88.5 189.8 L90.0 189.7 L91.5 189.6 L93.0 189.5 L94.5 189.3 L96.0 189.0 L97.5 188.7 L99.0 188.2 L100.5 187.6 L102.0 186.9 L103.5 185.9 L105.0 184.7 L106.5 183.3 L108.0 181.5 L109.5 179.3 L111.0 176.8 L112.5 173.8 L114.0 170.3 L115.5 166.3 L117.0 161.7 L118.5 156.6 L120.0 151.0 L121.5 145.0 L123.0 138.5 L124.5 131.6 L126.0 124.5 L127.5 117.2 L129.0 110.0 L130.5 102.9 L132.0 96.1 L133.5 89.8 L135.0 84.1 L136.5 79.2 L138.0 75.3 L139.5 72.4 L141.0 70.6 L142.5 70.0 L144.0 70.6 L145.5 72.4 L147.0 75.3 L148.5 79.2 L150.0 84.1 L151.5 89.8 L153.0 96.1 L154.5 102.9 L156.0 110.0 L157.5 117.2 L159.0 124.5 L160.5 131.6 L162.0 138.5 L163.5 145.0 L165.0 151.0 L166.5 156.6 L168.0 161.7 L169.5 166.3 L171.0 170.3 L172.5 173.8 L174.0 176.8 L175.5 179.3 L177.0 181.5 L178.5 183.3 L180.0 184.7 L181.5 185.9 L183.0 186.9 L184.5 187.6 L186.0 188.2 L187.5 188.7 L189.0 189.0 L190.5 189.3 L192.0 189.5 L193.5 189.6 L195.0 189.7 L196.5 189.8 L198.0 189.9 L199.5 189.9 L201.0 189.9 L202.5 190.0 L204.0 190.0 L205.5 190.0 L207.0 190.0 L208.5 190.0 L210.0 190.0 L211.5 190.0 L213.0 190.0 L214.5 190.0 L216.0 190.0 L217.5 190.0 L219.0 190.0 L220.5 190.0 L222.0 190.0 L223.5 190.0 L225.0 190.0 L226.5 190.0 L228.0 190.0 L229.5 190.0 L231.0 190.0 L232.5 190.0 L234.0 190.0 L235.5 190.0 L237.0 190.0 L238.5 190.0 L240.0 190.0 L241.5 190.0 L243.0 190.0 L244.5 190.0 L246.0 190.0 L247.5 190.0 L249.0 190.0 L250.5 190.0 L252.0 190.0 L253.5 190.0 L255.0 190.0 L256.5 190.0 L258.0 190.0 L259.5 190.0 L261.0 190.0 L262.5 190.0 L264.0 190.0 L265.5 190.0 L267.0 190.0 L268.5 190.0 L270.0 190.0 L271.5 190.0 L273.0 190.0 L274.5 190.0 L276.0 190.0 L277.5 190.0 L279.0 190.0 L280.5 190.0 L282.0 190.0 L283.5 190.0 L285.0 190.0 L286.5 190.0 L288.0 190.0 L289.5 190.0 L291.0 190.0 L292.5 190.0 L294.0 190.0 L295.5 190.0 L297.0 190.0 L298.5 190.0 L300.0 190.0 L301.5 190.0 L303.0 190.0 L304.5 190.0 L306.0 190.0 L307.5 190.0 L309.0 190.0 L310.5 190.0 L312.0 190.0 L313.5 190.0 L315.0 190.0 L316.5 190.0 L318.0 190.0 L319.5 190.0 L321.0 190.0 L322.5 190.0 L324.0 190.0 L325.5 190.0 L327.0 190.0 L328.5 190.0 L330.0 190.0 L330.0 190 Z" style="fill: var(--accent-soft); stroke: var(--ink-2); stroke-width:1.4"/>
+<line class="d-ln" x1="30" y1="190" x2="330" y2="190"/>
+<line class="d-ln" x1="30.0" y1="190" x2="30.0" y2="194"/>
+<text class="d-al" x="30.0" y="206" text-anchor="middle">0</text>
+<line class="d-ln" x1="105.0" y1="190" x2="105.0" y2="194"/>
+<text class="d-al" x="105.0" y="206" text-anchor="middle">2000</text>
+<line class="d-ln" x1="180.0" y1="190" x2="180.0" y2="194"/>
+<text class="d-al" x="180.0" y="206" text-anchor="middle">4000</text>
+<line class="d-ln" x1="255.0" y1="190" x2="255.0" y2="194"/>
+<text class="d-al" x="255.0" y="206" text-anchor="middle">6000</text>
+<line class="d-ln" x1="330.0" y1="190" x2="330.0" y2="194"/>
+<text class="d-al" x="330.0" y="206" text-anchor="middle">8000</text>
+<line class="d-ln-acc d-dash" x1="142.5" y1="44" x2="142.5" y2="190"/>
+<path class="d-ln-acc" style="stroke-width:2" d="M130.5 38 L130.5 50 M130.5 44 L154.5 44 M154.5 38 L154.5 50"/>
+<text class="d-s" x="160.5" y="48" style="fill: var(--accent)">SCₜ ± BWₜ</text>
+<text class="d-s" x="30" y="226">few bins carry the energy → BWₜ small (≈ 320 Hz)</text>
+<text class="d-h" x="390" y="20">Energy spread out</text>
+<path d="M390.0 190 L390.0 169.3 L391.5 168.3 L393.0 167.3 L394.5 166.3 L396.0 165.2 L397.5 164.0 L399.0 162.9 L400.5 161.7 L402.0 160.5 L403.5 159.2 L405.0 158.0 L406.5 156.6 L408.0 155.3 L409.5 153.9 L411.0 152.5 L412.5 151.0 L414.0 149.6 L415.5 148.1 L417.0 146.5 L418.5 145.0 L420.0 143.4 L421.5 141.8 L423.0 140.1 L424.5 138.5 L426.0 136.8 L427.5 135.1 L429.0 133.3 L430.5 131.6 L432.0 129.8 L433.5 128.1 L435.0 126.3 L436.5 124.5 L438.0 122.7 L439.5 120.9 L441.0 119.0 L442.5 117.2 L444.0 115.4 L445.5 113.6 L447.0 111.8 L448.5 110.0 L450.0 108.2 L451.5 106.4 L453.0 104.6 L454.5 102.9 L456.0 101.1 L457.5 99.4 L459.0 97.7 L460.5 96.1 L462.0 94.4 L463.5 92.9 L465.0 91.3 L466.5 89.8 L468.0 88.3 L469.5 86.8 L471.0 85.4 L472.5 84.1 L474.0 82.8 L475.5 81.6 L477.0 80.4 L478.5 79.2 L480.0 78.1 L481.5 77.1 L483.0 76.2 L484.5 75.3 L486.0 74.5 L487.5 73.7 L489.0 73.0 L490.5 72.4 L492.0 71.8 L493.5 71.3 L495.0 70.9 L496.5 70.6 L498.0 70.3 L499.5 70.1 L501.0 70.0 L502.5 70.0 L504.0 70.0 L505.5 70.1 L507.0 70.3 L508.5 70.6 L510.0 70.9 L511.5 71.3 L513.0 71.8 L514.5 72.4 L516.0 73.0 L517.5 73.7 L519.0 74.5 L520.5 75.3 L522.0 76.2 L523.5 77.1 L525.0 78.1 L526.5 79.2 L528.0 80.4 L529.5 81.6 L531.0 82.8 L532.5 84.1 L534.0 85.4 L535.5 86.8 L537.0 88.3 L538.5 89.8 L540.0 91.3 L541.5 92.9 L543.0 94.4 L544.5 96.1 L546.0 97.7 L547.5 99.4 L549.0 101.1 L550.5 102.9 L552.0 104.6 L553.5 106.4 L555.0 108.2 L556.5 110.0 L558.0 111.8 L559.5 113.6 L561.0 115.4 L562.5 117.2 L564.0 119.0 L565.5 120.9 L567.0 122.7 L568.5 124.5 L570.0 126.3 L571.5 128.1 L573.0 129.8 L574.5 131.6 L576.0 133.3 L577.5 135.1 L579.0 136.8 L580.5 138.5 L582.0 140.1 L583.5 141.8 L585.0 143.4 L586.5 145.0 L588.0 146.5 L589.5 148.1 L591.0 149.6 L592.5 151.0 L594.0 152.5 L595.5 153.9 L597.0 155.3 L598.5 156.6 L600.0 158.0 L601.5 159.2 L603.0 160.5 L604.5 161.7 L606.0 162.9 L607.5 164.0 L609.0 165.2 L610.5 166.3 L612.0 167.3 L613.5 168.3 L615.0 169.3 L616.5 170.3 L618.0 171.2 L619.5 172.1 L621.0 172.9 L622.5 173.8 L624.0 174.6 L625.5 175.3 L627.0 176.1 L628.5 176.8 L630.0 177.5 L631.5 178.1 L633.0 178.7 L634.5 179.3 L636.0 179.9 L637.5 180.5 L639.0 181.0 L640.5 181.5 L642.0 182.0 L643.5 182.4 L645.0 182.8 L646.5 183.3 L648.0 183.7 L649.5 184.0 L651.0 184.4 L652.5 184.7 L654.0 185.0 L655.5 185.4 L657.0 185.6 L658.5 185.9 L660.0 186.2 L661.5 186.4 L663.0 186.6 L664.5 186.9 L666.0 187.1 L667.5 187.3 L669.0 187.4 L670.5 187.6 L672.0 187.8 L673.5 187.9 L675.0 188.1 L676.5 188.2 L678.0 188.3 L679.5 188.5 L681.0 188.6 L682.5 188.7 L684.0 188.8 L685.5 188.9 L687.0 188.9 L688.5 189.0 L690.0 189.1 L690.0 190 Z" style="fill: var(--accent-soft); stroke: var(--ink-2); stroke-width:1.4"/>
+<line class="d-ln" x1="390" y1="190" x2="690" y2="190"/>
+<line class="d-ln" x1="390.0" y1="190" x2="390.0" y2="194"/>
+<text class="d-al" x="390.0" y="206" text-anchor="middle">0</text>
+<line class="d-ln" x1="465.0" y1="190" x2="465.0" y2="194"/>
+<text class="d-al" x="465.0" y="206" text-anchor="middle">2000</text>
+<line class="d-ln" x1="540.0" y1="190" x2="540.0" y2="194"/>
+<text class="d-al" x="540.0" y="206" text-anchor="middle">4000</text>
+<line class="d-ln" x1="615.0" y1="190" x2="615.0" y2="194"/>
+<text class="d-al" x="615.0" y="206" text-anchor="middle">6000</text>
+<line class="d-ln" x1="690.0" y1="190" x2="690.0" y2="194"/>
+<text class="d-al" x="690.0" y="206" text-anchor="middle">8000</text>
+<line class="d-ln-acc d-dash" x1="506.8" y1="44" x2="506.8" y2="190"/>
+<path class="d-ln-acc" style="stroke-width:2" d="M461.6 38 L461.6 50 M461.6 44 L551.9 44 M551.9 38 L551.9 50"/>
+<text class="d-s" x="557.9" y="48" style="fill: var(--accent)">SCₜ ± BWₜ</text>
+<text class="d-s" x="390" y="226">many bins carry the energy → BWₜ large (≈ 1200 Hz)</text>
+</svg>
+        </div>
+        <figcaption><b>Same centroid, different bandwidth.</b> Two illustrative magnitude spectra, each centred near 3 kHz and drawn to scale. The bracket is \(\mathit{SC}_t \pm \mathit{BW}_t\) computed with the slide formula. A narrow peak gives a bandwidth of about 320 Hz; a broad hump gives about 1200 Hz.</figcaption>
+      </figure>
+
+      <p><b>Applications</b> <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=858s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>14:18</a>. Like BER and the centroid, the bandwidth has been used widely in music processing, for example in music genre and mood classification.</p>
+      <p class="callout">Not in the video: the slide formula averages the absolute distance \(\lvert n - \mathit{SC}_t\rvert\), a weighted mean absolute deviation. A variance in the strict sense would square the distance. librosa's version (V23, below) squares it and takes a square root by default.</p>
+
+      <h3>A worked toy frame</h3>
+      <p class="note">Not in the video: a six-bin frame small enough to do by hand, to check all three formulas. Bins \(n = 1, \dots, 6\) have magnitudes \(1, 3, 4, 2, 0, 0\), and the split is \(F = 3\).</p>
+      <figure>
+        <div class="fig-split">
+<svg class="dg" viewBox="0 0 300 260" role="img" aria-label="Bar chart of a toy frame with six bins of magnitudes 1, 3, 4, 2, 0, 0. A dashed split line sits between bins 2 and 3. A balance-point triangle under the axis marks the centroid at 2.7, and a bracket above spans 2.7 plus or minus 0.76, the bandwidth.">
+<line class="d-ln" x1="36" y1="200" x2="284" y2="200"/>
+<text class="d-al" x="30" y="204" text-anchor="end">0</text>
+<text class="d-al" x="30" y="169" text-anchor="end">1</text>
+<line class="d-rule" x1="36" y1="165" x2="284" y2="165"/>
+<text class="d-al" x="30" y="134" text-anchor="end">2</text>
+<line class="d-rule" x1="36" y1="130" x2="284" y2="130"/>
+<text class="d-al" x="30" y="99" text-anchor="end">3</text>
+<line class="d-rule" x1="36" y1="95" x2="284" y2="95"/>
+<text class="d-al" x="30" y="64" text-anchor="end">4</text>
+<line class="d-rule" x1="36" y1="60" x2="284" y2="60"/>
+<text class="d-al" x="8" y="44">mₜ(n)</text>
+<rect class="d-box-acc" x="48" y="165" width="24" height="35"/>
+<text class="d-al" x="60" y="216" text-anchor="middle">1</text>
+<rect class="d-box-acc" x="88" y="95" width="24" height="105"/>
+<text class="d-al" x="100" y="216" text-anchor="middle">2</text>
+<rect class="d-box" x="128" y="60" width="24" height="140"/>
+<text class="d-al" x="140" y="216" text-anchor="middle">3</text>
+<rect class="d-box" x="168" y="130" width="24" height="70"/>
+<text class="d-al" x="180" y="216" text-anchor="middle">4</text>
+<text class="d-al" x="220" y="216" text-anchor="middle">5</text>
+<text class="d-al" x="260" y="216" text-anchor="middle">6</text>
+<text class="d-al" x="290" y="216" text-anchor="end">n</text>
+<line class="d-ln d-dash" x1="120" y1="56" x2="120" y2="200" style="stroke-width:1.6"/>
+<text class="d-s" x="116" y="62" text-anchor="end">split F = 3</text>
+<path class="pt-tree" d="M128 201 L121 214 L135 214 Z"/>
+<text class="d-t" x="128" y="234" text-anchor="middle" style="fill: var(--accent)">SC = 2.7</text>
+<path class="d-ln-acc" d="M97.6 24 L97.6 34 M97.6 29 L158.4 29 M158.4 24 L158.4 34"/>
+<text class="d-s" x="164.4" y="33">SC ± BW = 2.7 ± 0.76</text>
+<text class="d-s" x="8" y="252">filled: lower bands (n &lt; F) · outline: higher</text>
+</svg>
+          <div class="tbl-wrap">
+            <table class="mini">
+              <thead><tr><th class="num">n</th><th class="num">\(m_t(n)\)</th><th class="num">\(m_t(n)^2\)</th><th class="num">\(n\, m_t(n)\)</th><th class="num">\(\lvert n-2.7\rvert\, m_t(n)\)</th></tr></thead>
+              <tbody>
+                <tr><td class="num">1</td><td class="num">1</td><td class="num">1</td><td class="num">1</td><td class="num">1.7</td></tr>
+                <tr><td class="num">2</td><td class="num">3</td><td class="num">9</td><td class="num">6</td><td class="num">2.1</td></tr>
+                <tr><td class="num">3</td><td class="num">4</td><td class="num">16</td><td class="num">12</td><td class="num">1.2</td></tr>
+                <tr><td class="num">4</td><td class="num">2</td><td class="num">4</td><td class="num">8</td><td class="num">2.6</td></tr>
+                <tr><td class="num">5</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+                <tr><td class="num">6</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+                <tr><td><b>Sum</b></td><td class="num"><b>10</b></td><td class="num"><b>30</b></td><td class="num"><b>27</b></td><td class="num"><b>7.6</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <figcaption><b>Toy frame, by hand.</b> BER: power in bins 1–2 is \(1 + 9 = 10\), in bins 3–6 it is \(16 + 4 = 20\), so \(\mathit{BER}_t = 10/20 = 0.5\). Centroid: \(27/10 = 2.7\), the balance point under the bars. Bandwidth: \(7.6/10 = 0.76\) bins.</figcaption>
+      </figure>
+    </section>
+
+    <section id="one-frame">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=787s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 13:07</a>
+        <h2>Try it: one frame, three features</h2>
+      </div>
+      <p>The widget builds one frame of a synthetic tone, takes its DFT and computes all three features exactly as defined above. The tone has harmonics of 110 Hz whose loudness follows a bell-shaped envelope. Move the envelope's centre and watch the centroid follow it. Widen the envelope and the bandwidth bracket grows. Slide the split frequency and BER jumps by orders of magnitude when the split crosses the bulk of the energy. Press Play to hear brightness change with the centroid.</p>
+      <figure id="frame-fig">
+        <div class="controls">
+          <label for="frame-fc">Centre of the harmonic envelope</label>
+          <input type="range" id="frame-fc" min="200" max="6000" step="10" value="1200">
+          <output id="frame-fc-out" for="frame-fc">1200 Hz</output>
+        </div>
+        <div class="controls">
+          <label for="frame-w">Spread of the envelope</label>
+          <input type="range" id="frame-w" min="50" max="3000" step="10" value="600">
+          <output id="frame-w-out" for="frame-w">600 Hz</output>
+        </div>
+        <div class="controls">
+          <label for="frame-split">Split frequency</label>
+          <input type="range" id="frame-split" min="250" max="6000" step="50" value="2000">
+          <output id="frame-split-out" for="frame-split">2000 Hz</output>
+        </div>
+        <div class="controls">
+          <button class="btn" id="frame-dull" type="button">Dull preset</button>
+          <button class="btn" id="frame-bright" type="button">Bright preset</button>
+          <button class="btn" id="frame-play" type="button" aria-pressed="false">Play</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Split bin F</span><span class="v" id="frame-bin">–</span></div>
+          <div><span class="k">BERₜ</span><span class="v mine" id="frame-ber">–</span></div>
+          <div><span class="k">SCₜ</span><span class="v" id="frame-sc">–</span></div>
+          <div><span class="k">BWₜ</span><span class="v" id="frame-bw">–</span></div>
+        </div>
+        <div class="status" id="frame-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="frame-svg" viewBox="0 0 640 296" role="img" aria-label="Magnitude spectrum of one synthetic frame from 0 to 11025 hertz. The lower bands below the split frequency are shaded. A vertical line marks the spectral centroid and a bracket above it spans the centroid plus or minus the bandwidth."></svg></div>
+        <figcaption><b>Synthetic frame</b>, generated for these notes: up to 100 harmonics of 110 Hz, one frame of \(K = 2048\) samples at 22050 Hz with a Hann window, then an FFT (1025 bins). BER uses power and the video's split-bin mapping; centroid and bandwidth use the slide formulas with magnitudes, converted from bins to Hz. The spectrum is drawn on a linear scale. Play sends the same harmonics to your speakers until you press Stop.</figcaption>
+      </figure>
+    </section>
+
+    <section id="fd-era">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=895s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 14:55</a>
+        <h2>Where these features stand now</h2>
+      </div>
+      <p>All three features were used heavily in the traditional machine learning era, when people engineered meaningful audio features by hand from domain knowledge. They are used less in deep learning, where models tend to take rawer inputs: spectrograms, mel spectrograms (<a href="asp-07.html">Part 7</a>), or even the waveform itself.</p>
+      <p>There are many more frequency-domain features than these three. With this grounding you can pick up the others quickly. Next comes band energy ratio in Python.</p>
+    </section>
+
+    <!-- ============ V22 ============ -->
+    <section id="ber-setup">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=31s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 0:31</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=102s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 1:42 load and STFT</a>
+        </div>
+        <h2>Setup: load the clips and take their STFTs</h2>
+      </div>
+      <p>V22 implements band energy ratio from scratch. The first cells are already written because they repeat steps from earlier videos: imports, loading audio, and the spectrogram. Two clips are used: a Red Hot Chili Peppers song (heard many times in the series) and a lush, string-driven orchestral piece by Claude Debussy. He plays both.</p>
+      <div class="code-cap">Notebook · imports and loading</div>
+<pre class="codeblock"><code><span class="kw">import</span> os
+<span class="kw">import</span> math
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">import</span> librosa
+<span class="kw">import</span> IPython.display <span class="kw">as</span> ipd
+
+BASE_FOLDER = "../audio_resources/"
+debussy_file = os.path.join(BASE_FOLDER, "debussy.wav")
+redhot_file = os.path.join(BASE_FOLDER, "redhot.wav")
+duke_file = os.path.join(BASE_FOLDER, "duke.wav")      <span class="cm"># notebook only</span>
+
+ipd.Audio(debussy_file)                                <span class="cm"># listen in the notebook</span>
+ipd.Audio(redhot_file)
+
+<span class="cm"># load audio files with librosa</span>
+debussy, sr = librosa.load(debussy_file)               <span class="cm"># sr = 22050, librosa's default</span>
+redhot, _ = librosa.load(redhot_file)
+duke, _ = librosa.load(duke_file)                      <span class="cm"># notebook only</span></code></pre>
+      <p><code>librosa.load</code> returns the waveform as a NumPy array and the sample rate, 22050 Hz by default. BER is a frequency-domain feature, so the next step is the spectrogram, from <code>librosa.stft</code> with a frame size and a hop size (the STFT is covered in <a href="asp-06.html">Part 6</a>).</p>
+      <div class="code-cap">Notebook · spectrograms</div>
+<pre class="codeblock"><code>FRAME_SIZE = 2048
+HOP_SIZE = 512
+
+debussy_spec = librosa.stft(debussy, n_fft=FRAME_SIZE, hop_length=HOP_SIZE)
+redhot_spec = librosa.stft(redhot, n_fft=FRAME_SIZE, hop_length=HOP_SIZE)
+
+debussy_spec.shape
+<span class="cm"># (1025, 1292)      frequency bins × frames</span></code></pre>
+      <p class="note">The repository notebook also loads a Duke Ellington clip (<code>duke.wav</code>) and computes its spectrogram and BER the same way. The video works with Debussy and the Red Hot Chili Peppers only. An unused <code>scale.wav</code> path is trimmed here.</p>
+    </section>
+
+    <section id="split-bin">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=176s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 2:56</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=281s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 4:41 frequency range</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=471s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 7:51 rounding down</a>
+        </div>
+        <h2>Mapping the split frequency to a bin</h2>
+      </div>
+      <p>The first thing the formula needs is the split frequency \(F\). We want to pass it in Hz (2000 Hz, 3000 Hz), but the spectrogram only has discrete frequency bins. So we need a function that maps a continuous frequency onto the bins.</p>
+      <ol class="algo">
+        <li class="algo-title">calculate_split_frequency_bin</li>
+        <li><b>Frequency range.</b> What range do the bins cover? <code>debussy_spec.shape</code> shows 1025 bins. The spectrogram goes from 0 Hz up to the Nyquist frequency, so the range is <code>sample_rate / 2</code>.</li>
+        <li><b>Delta per bin.</b> How many Hz do we move when we step from one bin to the next (say from bin 3 to bin 4)? The range divided by the number of bins, taken from <code>spectrogram.shape[0]</code>.</li>
+        <li><b>Split bin.</b> The split frequency divided by the delta. That is usually a float such as 10.4, and a bin index must be a whole number, so round down with <code>np.floor</code> (10.4 → 10.0, 10.9 → 10.0; still a float) and cast to <code>int</code>.</li>
+      </ol>
+      <div class="code-cap">Video · split frequency to bin, as typed in V22</div>
+<pre class="codeblock"><code><span class="kw">def</span> calculate_split_frequency_bin(spectrogram, split_frequency, sample_rate):
+    <span class="cm">"""Infer the frequency bin associated to a given split frequency."""</span>
+    frequency_range = sample_rate / 2                                  <span class="cm"># 0 Hz up to Nyquist</span>
+    frequency_delta_per_bin = frequency_range / spectrogram.shape[0]   <span class="cm"># Hz per bin</span>
+    split_frequency_bin = np.floor(split_frequency / frequency_delta_per_bin)
+    <span class="kw">return</span> int(split_frequency_bin)
+
+split_frequency_bin = calculate_split_frequency_bin(debussy_spec, 2000, 22050)
+print(split_frequency_bin)
+<span class="cm"># 185</span></code></pre>
+      <p>With 22050 Hz (librosa's default sample rate) and 2000 Hz as the split, the split lands on <b>bin 185</b> of 1025: \(11025 / 1025 \approx 10.76\) Hz per bin, and \(2000 / 10.76 = 185.94\), rounded down.</p>
+      <p class="note">The repository notebook's version takes <code>(split_frequency, sample_rate, num_frequency_bins)</code>, rounds with <code>math.floor</code>, and is called as <code>calculate_split_frequency_bin(2000, 22050, 1025)</code>. It also returns 185.</p>
+      <p class="callout">Not in the video: the 1025 bins run from 0 Hz to 11025 Hz inclusive, so there are 1024 gaps between them and the exact spacing is \(sr/K = 22050/2048 \approx 10.77\) Hz. Dividing by 1025 gives a slightly smaller step, 10.756 Hz. Here it makes no difference: \(2000/10.77 = 185.76\), also bin 185, which sits at 1991.8 Hz.</p>
+    </section>
+
+    <section id="ber-function">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=605s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 10:05</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=673s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 11:13 power</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=775s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 12:55 transpose</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=944s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 15:44 the loop</a>
+        </div>
+        <h2>The band energy ratio function</h2>
+      </div>
+      <p>The function takes the same three arguments as the helper: the spectrogram, the split frequency and the sample rate. It works in five steps.</p>
+      <ol class="algo">
+        <li class="algo-title">calculate_band_energy_ratio</li>
+        <li><b>Split bin.</b> Call the helper.</li>
+        <li><b>Power spectrogram.</b> The formula uses \(m_t(n)^2\), magnitude squared, which is power. Rather than squaring at every frame and bin inside the loop, convert the whole spectrogram once. The STFT values are complex: <code>np.abs</code> gives the magnitude spectrogram, and <code>** 2</code> turns it into the power spectrogram.</li>
+        <li><b>Transpose.</b> BER is computed frame by frame, so we want to iterate over frames. The spectrogram's first dimension is frequency and its second is time, and a loop over a 2-D array walks the first dimension. Transposing with <code>.T</code> swaps the two, so each row becomes one frame.</li>
+        <li><b>Loop over frames.</b> For each frame, sum the power in bins <code>[:split_frequency_bin]</code> (the numerator) and in bins <code>[split_frequency_bin:]</code>, from the split up to the highest bin (the denominator). Divide, and append the result to a list. BER is a frame-based feature, so the list gets one value per frame.</li>
+        <li><b>Return</b> the list cast to a NumPy array.</li>
+      </ol>
+      <p>He first tries the transpose on the spectrogram itself to show what it does:</p>
+<pre class="codeblock"><code>debussy_spec_transpose = debussy_spec.T
+debussy_spec_transpose.shape
+<span class="cm"># (1292, 1025)      frames × frequency bins</span></code></pre>
+      <div class="code-cap">Video · band energy ratio, as typed in V22</div>
+<pre class="codeblock"><code><span class="kw">def</span> calculate_band_energy_ratio(spectrogram, split_frequency, sample_rate):
+    split_frequency_bin = calculate_split_frequency_bin(spectrogram, split_frequency, sample_rate)
+
+    <span class="cm"># move to the power spectrogram, then put frames first</span>
+    power_spectrogram = np.abs(spectrogram) ** 2
+    power_spectrogram = power_spectrogram.T
+
+    band_energy_ratio = []
+
+    <span class="cm"># calculate BER value for each frame</span>
+    <span class="kw">for</span> frequencies_in_frame <span class="kw">in</span> power_spectrogram:
+        sum_power_low_frequencies = np.sum(frequencies_in_frame[:split_frequency_bin])
+        sum_power_high_frequencies = np.sum(frequencies_in_frame[split_frequency_bin:])
+        band_energy_ratio_current_frame = sum_power_low_frequencies / sum_power_high_frequencies
+        band_energy_ratio.append(band_energy_ratio_current_frame)
+
+    <span class="kw">return</span> np.array(band_energy_ratio)</code></pre>
+
+      <figure>
+        <div class="fig-scroll">
+<svg class="dg" viewBox="0 0 720 300" role="img" aria-label="Top: the frequency axis from 0 to 11025 hertz split into 1025 bins of about 10.76 hertz; 2000 hertz divided by 10.76 is 185.94, floored to bin 185. Bottom: the power spectrogram of shape 1025 by 1292 is transposed to 1292 by 1025; each row is one frame of 1025 values, split at index 185 into a low part and a high part whose sums are divided; appending gives an array of 1292 values.">
+<defs><marker id="asp09-ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="d-h" x="20" y="20">1 · Split frequency to split bin</text>
+<line class="d-ln" x1="40" y1="56" x2="680" y2="56" style="stroke-width:2"/>
+<rect x="40" y="50" width="116.1" height="12" style="fill: var(--accent-soft); stroke: none"/>
+<line class="d-ln" x1="40" y1="50" x2="40" y2="62"/>
+<line class="d-ln" x1="680" y1="50" x2="680" y2="62"/>
+<path class="pt-tree" d="M156.1 56 L150.1 44 L162.1 44 Z"/>
+<text class="d-s" x="166.1" y="44" style="fill: var(--accent)">2000 / 10.76 = 185.94 → np.floor → bin 185</text>
+<text class="d-al" x="40" y="76">0 Hz</text>
+<text class="d-al" x="156.1" y="76" text-anchor="middle">2000 Hz</text>
+<text class="d-al" x="680" y="76" text-anchor="end">11025 Hz = sr / 2</text>
+<text class="d-s" x="40" y="98">frequency range = 22050 / 2 = 11025 Hz · Δ per bin = 11025 / 1025 ≈ 10.76 Hz</text>
+<text class="d-h" x="20" y="132">2 · Power, transpose, loop over frames</text>
+<rect class="d-box" x="20" y="150" width="110" height="70"/>
+<text class="d-t" x="75" y="180" text-anchor="middle">power</text>
+<text class="d-al" x="75" y="198" text-anchor="middle" style="fill: var(--ink)">(1025, 1292)</text>
+<text class="d-s" x="75" y="238" text-anchor="middle">bins × frames</text>
+<line class="d-ln" x1="134" y1="185" x2="176" y2="185" marker-end="url(#asp09-ah2)"/>
+<text class="d-t" x="155" y="177" text-anchor="middle">.T</text>
+<rect class="d-box" x="182" y="140" width="80" height="96"/>
+<text class="d-al" x="222" y="160" text-anchor="middle" style="fill: var(--ink)">(1292, 1025)</text>
+<rect class="d-box-acc" x="182" y="176" width="80" height="10"/>
+<text class="d-s" x="222" y="206" text-anchor="middle">row = frame</text>
+<text class="d-s" x="222" y="254" text-anchor="middle">frames × bins</text>
+<line class="d-ln" x1="266" y1="181" x2="316" y2="181" marker-end="url(#asp09-ah2)"/>
+<text class="d-s" x="291" y="172" text-anchor="middle">loop</text>
+<rect class="d-box-acc" x="322" y="170" width="65.0" height="22"/>
+<rect class="d-box" x="387.0" y="170" width="295.0" height="22"/>
+<text class="d-al" x="354.5" y="162" text-anchor="middle" style="fill: var(--ink)">frame[:185]</text>
+<text class="d-al" x="534.5" y="162" text-anchor="middle" style="fill: var(--ink)">frame[185:]</text>
+<text class="d-al" x="322" y="206">0</text>
+<text class="d-al" x="387.0" y="206" text-anchor="middle">185</text>
+<text class="d-al" x="682" y="206" text-anchor="end">1024</text>
+<text class="d-t" x="502" y="232" text-anchor="middle">BERₜ = frame[:185].sum() / frame[185:].sum()</text>
+<line class="d-ln" x1="502" y1="240" x2="502" y2="264" marker-end="url(#asp09-ah2)"/>
+<text class="d-s" x="502" y="284" text-anchor="middle">append each value → np.array of shape (1292,)</text>
+</svg>
+        </div>
+        <figcaption><b>What the code does to the arrays.</b> Top: the helper maps 2000 Hz to bin 185. Bottom: the complex spectrogram becomes power, is transposed so rows are frames, and each 1025-value row is cut at index 185. Python's slice <code>[:185]</code> covers bins 0 to 184, the code's version of \(n = 1, \dots, F-1\) on the slide.</figcaption>
+      </figure>
+
+      <p class="callout">The repository notebook names this function <code>band_energy_ratio</code>, sums with <code>frame[:split_frequency_bin].sum()</code>, and passes <code>len(spectrogram[0])</code> to the helper as the number of bins. Watch that argument. <code>spectrogram[0]</code> is the first row of the (bins, frames) array, so its length is the number of <b>frames</b> (1292 here), not the number of bins. The notebook's split therefore lands on bin 234, about 2.52 kHz instead of 2 kHz. The video's <code>spectrogram.shape[0]</code> gives the intended 1025.</p>
+      <p class="callout">Not in the video: in a silent frame both sums are close to zero, and NumPy returns <code>nan</code> or <code>inf</code> with a warning. Adding a tiny constant to the denominator avoids that.</p>
+    </section>
+
+    <section id="ber-run">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=1202s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 20:02</a>
+        <h2>Running it</h2>
+      </div>
+      <p>Call the function on the Debussy spectrogram with a 2000 Hz split. For the sample rate, pass <code>sr</code>, the value <code>librosa.load</code> returned (22050).</p>
+      <div class="code-cap">Video · BER for both clips</div>
+<pre class="codeblock"><code>ber_debussy = calculate_band_energy_ratio(debussy_spec, 2000, sr)
+ber_debussy.shape
+<span class="cm"># (1292,)</span>
+
+ber_redhot = calculate_band_energy_ratio(redhot_spec, 2000, sr)</code></pre>
+      <p>The result is a one-dimensional array of 1292 values. That matches the time dimension of the transposed spectrogram, (1292, 1025): one BER value for every frame, which is what we wanted.</p>
+    </section>
+
+    <section id="ber-plot">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=1334s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 22:14</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=1470s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 24:30 frames to time</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=1602s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 26:42 reading the plot</a>
+        </div>
+        <h2>Plotting BER: classical versus rock</h2>
+      </div>
+      <p>To compare the two genres, plot both BER curves against time in one figure: <code>plt.plot</code> takes the x-values (time), the y-values (the BER array) and a colour (blue for Debussy, red for the Red Hot Chili Peppers). He writes the plot first with <code>t</code> as a placeholder, which raises an error because <code>t</code> is not defined yet, then builds it in a cell above.</p>
+      <p>To get <code>t</code>: make a range of frame indices as long as the BER array (both clips have the same length, so either array works), then convert frames to seconds with <code>librosa.frames_to_time</code>, which needs the hop length (512, as in the time-domain features of <a href="asp-03.html">Part 3</a>). The result has 1292 entries, one time per frame.</p>
+      <div class="code-cap">Video · plot the BER curves</div>
+<pre class="codeblock"><code>frames = range(len(ber_debussy))
+t = librosa.frames_to_time(frames, hop_length=HOP_SIZE)
+len(t)
+<span class="cm"># 1292</span>
+
+plt.figure(figsize=(25, 10))
+plt.plot(t, ber_debussy, color="b")
+plt.plot(t, ber_redhot, color="r")
+plt.show()</code></pre>
+      <p>The difference is stark. BER is far higher for the Debussy piece than for the Red Hot Chili Peppers song. That is what you usually find when you compare classical music with rock. In classical music most of the energy sits at the low end of the spectrum. Rock has a more balanced distribution, probably because noisy sounds such as snares put energy into the high end.</p>
+      <p class="note">The repository notebook adds the Duke Ellington clip in yellow and fixes the axis with <code>plt.ylim((0, 20000))</code>. In its saved plot the Red Hot Chili Peppers curve stays near zero on that scale, Debussy mostly stays under about 2,500 with peaks near 5,000, and the Ellington clip spikes past 20,000 in its first few seconds. That plot uses the notebook's split at bin 234 (see above).</p>
+    </section>
+
+    <!-- ============ V23 ============ -->
+    <section id="sc-librosa">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=33s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 0:33</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=96s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 1:36 spectral_centroid</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=222s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 3:42 shape (1, 1292)</a>
+        </div>
+        <h2>Spectral centroid with librosa</h2>
+      </div>
+      <p>V23 is the last video of the series. This time the features come straight from librosa. The notebook starts with the usual imports and loads three clips: the Debussy orchestral piece, the Red Hot Chili Peppers song and a jazz piece by Duke Ellington. He doesn't play them again.</p>
+      <div class="code-cap">Notebook · setup</div>
+<pre class="codeblock"><code><span class="kw">import</span> os
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">import</span> librosa
+<span class="kw">import</span> IPython.display <span class="kw">as</span> ipd
+
+<span class="cm"># same file paths as in V22, then ipd.Audio(...) for each clip</span>
+debussy, sr = librosa.load(debussy_file)
+redhot, _ = librosa.load(redhot_file)
+duke, _ = librosa.load(duke_file)
+
+FRAME_SIZE = 1024
+HOP_LENGTH = 512</code></pre>
+      <p><code>librosa.feature.spectral_centroid</code> takes the signal as <code>y</code>, the sample rate <code>sr</code>, the frame size as <code>n_fft</code>, and <code>hop_length</code>. Its output has shape <code>(1, 1292)</code>: a two-dimensional array with a single row, and 1292 frames along the second dimension. We only want those 1292 values, so take item 0, the same trick used for RMS energy in <a href="asp-03.html">Part 3</a>. The result is one centroid value per frame.</p>
+      <div class="code-cap">Notebook · spectral centroid</div>
+<pre class="codeblock"><code>sc_debussy = librosa.feature.spectral_centroid(y=debussy, sr=sr, n_fft=FRAME_SIZE, hop_length=HOP_LENGTH)[0]
+sc_redhot = librosa.feature.spectral_centroid(y=redhot, sr=sr, n_fft=FRAME_SIZE, hop_length=HOP_LENGTH)[0]
+sc_duke = librosa.feature.spectral_centroid(y=duke, sr=sr, n_fft=FRAME_SIZE, hop_length=HOP_LENGTH)[0]
+
+sc_debussy.shape
+<span class="cm"># (1292,)      without [0] it is (1, 1292)</span></code></pre>
+      <p class="callout">Not in the video: librosa reports the centroid in <b>Hz</b>. It weights each bin's centre frequency \(f(n) = n \cdot sr/K\) instead of the bin index, so its value is the slide's \(\mathit{SC}_t\) (counted from bin 0) times the bin spacing. With <code>n_fft=1024</code> the frames have 513 bins about 21.5 Hz apart. The frame count is still 1292, because with librosa's default centred frames it depends only on the signal length and the hop: \(1 + \lfloor 661500/512 \rfloor = 1292\) for a 30 s clip at 22050 Hz.</p>
+    </section>
+
+    <section id="sc-plot">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=289s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 4:49</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=484s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 8:04 reading the plot</a>
+        </div>
+        <h2>Plotting the centroid across three genres</h2>
+      </div>
+      <p>One figure, three curves: blue for Debussy, red for the Red Hot Chili Peppers, yellow for Duke Ellington. Time comes from the frame indices as in V22. All three clips have the same duration, so they have the same number of frames and share one <code>t</code>. His first run fails on a mistyped keyword; the argument is <code>figsize</code>.</p>
+      <div class="code-cap">Notebook · plot the centroid</div>
+<pre class="codeblock"><code>frames = range(len(sc_debussy))
+t = librosa.frames_to_time(frames, hop_length=HOP_LENGTH)   <span class="cm"># the video passes only frames</span>
+len(t)
+<span class="cm"># 1292</span>
+
+plt.figure(figsize=(25, 10))
+plt.plot(t, sc_debussy, color='b')
+plt.plot(t, sc_redhot, color='r')
+plt.plot(t, sc_duke, color='y')
+plt.show()</code></pre>
+      <p class="note">In the video he calls <code>librosa.frames_to_time(frames)</code> without a hop length. The result is the same, because the function's default hop length is 512 (not stated in the video).</p>
+      <p>The x-axis spans 30 seconds of each piece; the y-axis is the centroid. The Red Hot Chili Peppers centroid is higher overall, across the whole clip, than Debussy's and Ellington's. That is the usual pattern: rock, EDM and pop tend to have higher centroids than music played on acoustic instruments, such as classical music or jazz. In the notebook's saved plot the red curve mostly sits between about 2 and 3.5 kHz, while the other two mostly stay between about 0.5 and 2 kHz.</p>
+      <p>As a reminder, the centroid is the frequency at the centre of gravity of the spectrum, computed for each frame. That is why it comes out as a curve running through the whole signal.</p>
+    </section>
+
+    <section id="bw-librosa">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=577s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 9:37</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=764s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 12:44 why the same t?</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=828s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 13:48 reading the plot</a>
+        </div>
+        <h2>Spectral bandwidth with librosa</h2>
+      </div>
+      <p>Copy the centroid cell and swap the function for <code>spectral_bandwidth</code>. The arguments are the same (signal, sample rate, frame size, hop length), and again we take item 0. The variables get the prefix <code>ban_</code> for bandwidth. The shape is again (1292,), one bandwidth value per frame.</p>
+      <div class="code-cap">Notebook · spectral bandwidth and its plot</div>
+<pre class="codeblock"><code>ban_debussy = librosa.feature.spectral_bandwidth(y=debussy, sr=sr, n_fft=FRAME_SIZE, hop_length=HOP_LENGTH)[0]
+ban_redhot = librosa.feature.spectral_bandwidth(y=redhot, sr=sr, n_fft=FRAME_SIZE, hop_length=HOP_LENGTH)[0]
+ban_duke = librosa.feature.spectral_bandwidth(y=duke, sr=sr, n_fft=FRAME_SIZE, hop_length=HOP_LENGTH)[0]
+
+ban_debussy.shape
+<span class="cm"># (1292,)</span>
+
+plt.figure(figsize=(25, 10))
+plt.plot(t, ban_debussy, color='b')                         <span class="cm"># same t as for the centroid</span>
+plt.plot(t, ban_redhot, color='r')
+plt.plot(t, ban_duke, color='y')
+plt.show()</code></pre>
+      <p>He pauses to ask why <code>t</code> can be reused. The bandwidth arrays have the same number of frames as the centroid arrays, so they share the same x-axis.</p>
+      <p>The three bandwidth curves look much like the centroid curves. That makes sense, since the bandwidth is derived from the centroid: it tells you how much of the frequency range around the centroid is significant. The reading is similar too. Acoustic pieces such as the classical and jazz clips have a smaller bandwidth than rock, or music built on electronic instruments and, for sure, percussion. In the notebook's saved plot the red curve mostly runs from about 2 to 3 kHz, the other two mostly from about 1 to 1.5 kHz, with Debussy rising toward 2 kHz in the middle of the clip.</p>
+      <p class="callout">Not in the video: librosa's bandwidth differs from the slide formula. With the default <code>p=2</code> it normalizes each frame's magnitudes to sum to 1 and returns a weighted standard deviation in Hz:</p>
+      <div class="eq">\[ \mathit{BW}_t^{\text{librosa}} = \Big( \sum_{n} \hat m_t(n)\, \lvert f(n) - \mathit{SC}_t \rvert^{p} \Big)^{1/p}, \qquad \hat m_t(n) = \frac{m_t(n)}{\sum_j m_t(j)}, \qquad p = 2 \]</div>
+      <p class="note">Passing <code>p=1</code> gives the slide's weighted mean distance, in Hz. Both versions rise and fall together, so the comparison between genres reads the same.</p>
+    </section>
+
+    <section id="compare">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=1602s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 26:42</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=859s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 14:19</a>
+        </div>
+        <h2>Try it: feature curves over time</h2>
+      </div>
+      <p>The clips from the videos are not included here, so this widget makes two synthetic ones with the same contrast. Clip A is strings-like chords whose energy sits low. Clip B is a sawtooth power chord with kick, snare and hi-hat, whose drums spread energy across the spectrum. The page runs a real STFT on each (\(K = 2048\), hop 512, as in V22) and plots one feature per frame. Switch features, move the split frequency, and listen to both clips.</p>
+      <figure id="curves-fig">
+        <div class="controls" role="radiogroup" aria-label="Feature to plot">
+          <span>Feature</span>
+          <label class="check"><input type="radio" name="curves-feat" value="ber" checked> Band energy ratio</label>
+          <label class="check"><input type="radio" name="curves-feat" value="sc"> Spectral centroid</label>
+          <label class="check"><input type="radio" name="curves-feat" value="bw"> Bandwidth</label>
+        </div>
+        <div class="controls">
+          <label for="curves-split">Split frequency (BER only)</label>
+          <input type="range" id="curves-split" min="250" max="6000" step="50" value="2000">
+          <output id="curves-split-out" for="curves-split">2000 Hz</output>
+        </div>
+        <div class="controls">
+          <button class="btn" id="curves-play-a" type="button" aria-pressed="false">Play clip A</button>
+          <button class="btn" id="curves-play-b" type="button" aria-pressed="false">Play clip B</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Median, clip A</span><span class="v mine" id="curves-a">–</span></div>
+          <div><span class="k">Median, clip B</span><span class="v" id="curves-b">–</span></div>
+        </div>
+        <div class="status" id="curves-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="curves-svg" viewBox="0 0 640 290" role="img" aria-label="Two feature curves over three seconds, one per synthetic clip. With band energy ratio on a log axis, the strings-like clip sits around a thousand and the drum clip around ten. Its centroid and bandwidth are much lower than the drum clip's."></svg></div>
+        <figcaption><b>Synthetic clips</b>, generated for these notes: 3 s each at 22050 Hz, 130 frames. They stand in for the classical and rock recordings of the videos and reproduce the same ordering: A has the higher BER, B the higher centroid and bandwidth. BER is drawn on a log axis because it spans orders of magnitude; the videos plot it on a linear one. Bandwidth uses the slide formula.</figcaption>
+      </figure>
+    </section>
+
+    <section id="series-end">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=j6NTatoi928&amp;t=889s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V23 · 14:49</a>
+        <h2>End of the series</h2>
+      </div>
+      <p>Valerio closes the series here. If you followed along, you have a strong background in audio processing and audio features for machine learning: the difference between time-domain and frequency-domain features, the Fourier transform, spectrograms and log spectrograms, mel spectrograms and MFCCs. These are the ingredients for work as an AI audio or AI music engineer or researcher. He thanks viewers for their questions and feedback.</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Where to revise</th><th>Part</th></tr></thead>
+          <tbody>
+            <tr><td>Sound, waveforms, intensity, loudness, timbre</td><td><a href="asp-01.html">Part 1</a></td></tr>
+            <tr><td>Digital audio; types of features and how to extract them</td><td><a href="asp-02.html">Part 2</a></td></tr>
+            <tr><td>Amplitude envelope, RMS energy, zero-crossing rate</td><td><a href="asp-03.html">Part 3</a></td></tr>
+            <tr><td>Fourier transform: intuition and complex numbers</td><td><a href="asp-04.html">Part 4</a></td></tr>
+            <tr><td>Discrete Fourier transform</td><td><a href="asp-05.html">Part 5</a></td></tr>
+            <tr><td>STFT and spectrograms</td><td><a href="asp-06.html">Part 6</a></td></tr>
+            <tr><td>Mel spectrograms</td><td><a href="asp-07.html">Part 7</a></td></tr>
+            <tr><td>MFCCs</td><td><a href="asp-08.html">Part 8</a></td></tr>
+            <tr><td>Band energy ratio, spectral centroid, bandwidth</td><td>This part</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ REVISION ============ -->
+    <section id="terms">
+      <div class="sec-head"><h2>Key terms</h2></div>
+      <dl class="terms">
+        <div><dt>Frequency-domain feature</dt><dd>A feature computed from the spectrogram, one value per frame: waveform → STFT → feature computation.</dd></div>
+        <div><dt>\(m_t(n)\) and \(N\)</dt><dd>Magnitude at frequency bin \(n\) and frame \(t\); \(N\) is the number of bins (1025 for a 2048-sample frame).</dd></div>
+        <div><dt>Power spectrogram</dt><dd>The squared magnitude, <code>np.abs(stft) ** 2</code>. BER is defined on power.</dd></div>
+        <div><dt>Band energy ratio (BER)</dt><dd>Power in bins below the split divided by power in bins from the split up. High when low frequencies dominate.</dd></div>
+        <div><dt>Split frequency \(F\)</dt><dd>The boundary between "low" and "high" bands. Arbitrary; 2000 Hz is a usual choice.</dd></div>
+        <div><dt>Split frequency bin</dt><dd>\(\lfloor F_{\text{Hz}} / ((sr/2)/N) \rfloor\): 2000 Hz → bin 185 at 22050 Hz with 1025 bins.</dd></div>
+        <div><dt>Spectral centroid (SC)</dt><dd>Magnitude-weighted mean of the bins; the spectrum's centre of gravity.</dd></div>
+        <div><dt>Brightness</dt><dd>How open or dull a sound is. The timbral quality the centroid tracks.</dd></div>
+        <div><dt>Bandwidth / spectral spread (BW)</dt><dd>Magnitude-weighted mean distance of the bins from the centroid. Large when energy is spread out.</dd></div>
+        <div><dt>Transpose <code>.T</code></dt><dd>Swaps (bins, frames) to (frames, bins) so a <code>for</code> loop visits one frame at a time.</dd></div>
+        <div><dt><code>librosa.frames_to_time</code></dt><dd>Converts frame indices to seconds: frame × hop length / sr.</dd></div>
+        <div><dt><code>librosa.feature.spectral_centroid</code> / <code>spectral_bandwidth</code></dt><dd>Return shape (1, frames); take <code>[0]</code>. Values in Hz; the bandwidth uses \(p = 2\) by default.</dd></div>
+      </dl>
+    </section>
+
+    <section id="test">
+      <div class="sec-head"><h2>Test yourself</h2></div>
+      <div class="quiz">
+        <details><summary><span class="q">Q1</span><span>Using V22's helper, which bin does a 2000 Hz split map to for audio at 44100 Hz with a frame size of 2048?</span><span class="tog"></span></summary>
+          <p>A 2048-sample frame gives \(N = 1025\) bins. Frequency range \(= 44100/2 = 22050\) Hz, delta per bin \(= 22050/1025 \approx 21.51\) Hz, and \(2000/21.51 = 92.97\), floored to <b>bin 92</b>. Doubling the sample rate at the same frame size halves the split bin's index.</p></details>
+        <details><summary><span class="q">Q2</span><span>A frame has four bins, \(n = 1, \dots, 4\), with magnitudes \(1, 0, 0, 3\), and \(F = 3\). Find \(\mathit{BER}_t\), \(\mathit{SC}_t\) and \(\mathit{BW}_t\).</span><span class="tog"></span></summary>
+          <p>BER: power in bins 1–2 is \(1 + 0 = 1\), in bins 3–4 it is \(0 + 9 = 9\), so \(\mathit{BER}_t = 1/9 \approx 0.111\). Centroid: \((1\cdot1 + 4\cdot3)/(1+3) = 13/4 = 3.25\). Bandwidth: \((\lvert1-3.25\rvert\cdot1 + \lvert4-3.25\rvert\cdot3)/4 = (2.25 + 2.25)/4 = 1.125\) bins.</p></details>
+        <details><summary><span class="q">Q3</span><span>A 30 s clip at 22050 Hz with hop 512 gives 1292 frames. At what time does <code>frames_to_time</code> put the last frame?</span><span class="tog"></span></summary>
+          <p>The last frame is index 1291, and \(1291 \times 512 / 22050 \approx 29.98\) s. The frame count itself is \(1 + \lfloor 661500/512 \rfloor = 1 + 1291 = 1292\).</p></details>
+        <details><summary><span class="q">Q4</span><span>Why does the BER code square the magnitudes, and what happens if you forget? Try low-band magnitudes \(2, 2\) and high-band magnitudes \(1, 1, 1, 1\).</span><span class="tog"></span></summary>
+          <p>BER is defined on power, \(m_t(n)^2\). With squares: \((4+4)/(1+1+1+1) = 2\). Without: \((2+2)/(1+1+1+1) = 1\). Skipping the square understates how strongly the loud bands dominate. (The centroid and bandwidth, by contrast, use plain magnitudes as weights.)</p></details>
+        <details><summary><span class="q">Q5</span><span>Why does <code>calculate_band_energy_ratio</code> transpose the power spectrogram before looping?</span><span class="tog"></span></summary>
+          <p>librosa returns (bins, frames). A <code>for</code> loop over a 2-D NumPy array walks the first axis, so without <code>.T</code> each iteration would get one frequency bin across all frames. After <code>.T</code> the shape is (frames, bins), and each iteration gets one frame's 1025 powers, which is what BER needs.</p></details>
+        <details><summary><span class="q">Q6</span><span>Two frames both have their centroid at 1 kHz. One is a pure 1 kHz sine; the other is a broad noise band centred on 1 kHz. Which has the larger bandwidth?</span><span class="tog"></span></summary>
+          <p>The noise band. The sine's energy sits in a few bins right at the centroid, so the weighted distances \(\lvert n - \mathit{SC}_t\rvert\) are tiny. The noise spreads energy over many bins far from the centroid, so the weighted mean distance is large.</p></details>
+        <details><summary><span class="q">Q7</span><span>Why do V23's centroid arrays need <code>[0]</code>, and why do the bandwidth curves reuse the same <code>t</code>?</span><span class="tog"></span></summary>
+          <p>librosa's feature functions return a 2-D array of shape (1, frames). Item 0 is the 1292-value curve. Bandwidth is computed with the same signal, hop length and frame settings, so it has the same 1292 frames and the same times.</p></details>
+        <details><summary><span class="q">Q8</span><span>The repository notebook calls the split helper with <code>len(spectrogram[0])</code>. What does that pass, and where does the split land?</span><span class="tog"></span></summary>
+          <p><code>spectrogram[0]</code> is the first row of the (1025, 1292) array, so its length is 1292, the number of frames. The delta per bin becomes \(11025/1292 \approx 8.53\) Hz and \(2000/8.53 = 234.4\), so the split lands on bin 234, about 2.52 kHz. The intended count is <code>spectrogram.shape[0]</code> = 1025, giving bin 185.</p></details>
+      </div>
+    </section>
+
+    <!-- PAGER:START --><nav class="pager" aria-label="Previous and next part"><a href="asp-08.html"><span class="dir">← Part 8</span><span class="nm">Mel-frequency cepstral coefficients (MFCCs)</span></a><a class="next" href="index.html#audio"><span class="dir">Finished →</span><span class="nm">Back to all notes</span></a></nav><!-- PAGER:END -->
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="foot-inner gutter">Written from the YouTube auto-generated captions of Valerio Velardo's videos in <i>Audio Signal Processing for Machine Learning</i>, with the slides and notebooks from the course's GitHub repository (MIT licence). Timestamp links open the video at that moment. Charts marked synthetic use data generated for these notes. Not affiliated with Valerio Velardo or IIT Madras.</div>
+</footer>
+
+<script src="notes.js"></script>
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tween = (from, to, set) => { const t0 = performance.now(), dur = reduce ? 0 : 420; const step = now => { const k = dur ? Math.min(1, (now - t0) / dur) : 1; set(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); };
+  const makeRand = s => {
+    let seed = s;
+    const rand = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const normal = () => { let u = 0; while (u === 0) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
+    return { rand, normal };
+  };
+
+  /* ---------- Shared DSP: frame size K = 2048 at 22050 Hz, as in V22 ---------- */
+  const SR = 22050, K = 2048, NB = K / 2 + 1, HZ = SR / K;
+  const fft = (re, im) => {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let len = 2; len <= n; len <<= 1) {
+      const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a), h = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < h; k++) {
+          const p = i + k, q = p + h, vr = re[q] * cr - im[q] * ci, vi = re[q] * ci + im[q] * cr;
+          re[q] = re[p] - vr; im[q] = im[p] - vi; re[p] += vr; im[p] += vi;
+          const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+        }
+      }
+    }
+  };
+  const hann = new Float64Array(K).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / K));
+  const magFrame = (x, off) => {
+    const re = new Float64Array(K), im = new Float64Array(K);
+    for (let i = 0; i < K; i++) { const j = off + i; re[i] = (j >= 0 && j < x.length ? x[j] : 0) * hann[i]; }
+    fft(re, im);
+    const m = new Float64Array(NB);
+    for (let n = 0; n < NB; n++) m[n] = Math.hypot(re[n], im[n]);
+    return m;
+  };
+  /* the video's mapping: (sr / 2) / number of bins Hz per bin, then floor */
+  const splitBin = f => Math.floor(f / ((SR / 2) / NB));
+  /* centroid and bandwidth as on the slides (bin units), returned in Hz */
+  const centroidBandwidth = m => {
+    let s = 0, sn = 0;
+    for (let n = 0; n < NB; n++) { s += m[n]; sn += m[n] * n; }
+    const sc = sn / s;
+    let d = 0;
+    for (let n = 0; n < NB; n++) d += Math.abs(n - sc) * m[n];
+    return { sc: sc * HZ, bw: d / s * HZ };
+  };
+  const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const sup = n => String(n).split('').map(c => c === '-' ? '⁻' : SUP[+c]).join('');
+  const fmtRatio = v => {
+    if (!isFinite(v)) return '∞';
+    if (v >= 1000 || (v > 0 && v < 0.01)) { const e = Math.floor(Math.log10(v)); return (v / Math.pow(10, e)).toFixed(1) + ' × 10' + sup(e); }
+    return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+  };
+  let audioCtx = null;
+  const getCtx = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  };
+  const halo = 'paint-order: stroke; stroke: var(--surface); stroke-width: 3px;';
+
+  /* ---------- Widget 1: one frame, three features ---------- */
+  (() => {
+    const svg = document.getElementById('frame-svg'); if (!svg) return;
+    const { rand } = makeRand(2109);
+    const F0 = 110, NH = Math.floor(11000 / F0);
+    const ph = Array.from({ length: NH + 1 }, () => 2 * Math.PI * rand());
+    const fcIn = document.getElementById('frame-fc'), wIn = document.getElementById('frame-w'), spIn = document.getElementById('frame-split');
+    const fcOut = document.getElementById('frame-fc-out'), wOut = document.getElementById('frame-w-out'), spOut = document.getElementById('frame-split-out');
+    const binOut = document.getElementById('frame-bin'), berOut = document.getElementById('frame-ber'), scOut = document.getElementById('frame-sc'), bwOut = document.getElementById('frame-bw');
+    const status = document.getElementById('frame-status'), playBtn = document.getElementById('frame-play');
+    const X0 = 50, X1 = 620, Y0 = 54, Y1 = 250;
+    const sx = f => X0 + f / (SR / 2) * (X1 - X0), sy = v => Y1 - v * (Y1 - Y0);
+    const lowRect = mk('rect', { x: X0, y: Y0, height: Y1 - Y0, style: 'fill: var(--accent-soft)' }, svg);
+    const g = mk('g', { class: 'c-grid' }, svg);
+    for (let f = 0; f <= 10000; f += 2000) {
+      mk('line', { x1: sx(f), x2: sx(f), y1: Y0, y2: Y1 }, g);
+      mk('text', { x: sx(f), y: Y1 + 16, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = f;
+    }
+    mk('line', { x1: X0, x2: X1, y1: Y1, y2: Y1, class: 'c-axis' }, svg);
+    mk('text', { x: X1, y: Y1 + 36, 'text-anchor': 'end', class: 'c-title' }, svg).textContent = 'frequency (Hz); bin n sits at n × 10.77 Hz';
+    mk('text', { x: X0, y: 14, class: 'c-title' }, svg).textContent = 'magnitude mₜ(n), scaled so the tallest bin is 1';
+    const spec = mk('path', { style: 'fill: none; stroke: var(--ink-2); stroke-width: 1.2; stroke-linejoin: round' }, svg);
+    const splitLn = mk('line', { y1: Y0 - 6, y2: Y1, style: 'stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 5 4' }, svg);
+    const splitLbl = mk('text', { y: Y0 + 12, class: 'c-note', style: halo }, svg);
+    const lowLbl = mk('text', { y: Y0 - 7, 'text-anchor': 'end', class: 'c-note', style: halo }, svg);
+    const highLbl = mk('text', { y: Y0 - 7, class: 'c-note', style: halo }, svg);
+    lowLbl.textContent = '← lower bands'; highLbl.textContent = 'higher bands →';
+    const scLn = mk('line', { y1: 32, y2: Y1, class: 'c-user', style: 'stroke-width: 2' }, svg);
+    const bwPath = mk('path', { style: 'fill: none; stroke: var(--accent); stroke-width: 2' }, svg);
+    const bwLbl = mk('text', { y: 28, class: 'c-lbl', style: halo }, svg);
+    let amps = null, osc = null, gain = null;
+    const waveOf = (ctx, a) => { const real = new Float32Array(NH + 1), imag = new Float32Array(NH + 1); for (let k = 1; k <= NH; k++) imag[k] = a[k]; return ctx.createPeriodicWave(real, imag); };
+    const draw = () => {
+      const fc = +fcIn.value, w = +wIn.value, split = +spIn.value;
+      fcOut.textContent = fc + ' Hz'; wOut.textContent = w + ' Hz'; spOut.textContent = split + ' Hz';
+      amps = new Float32Array(NH + 1);
+      const x = new Float64Array(K);
+      for (let k = 1; k <= NH; k++) {
+        const a = Math.exp(-((k * F0 - fc) ** 2) / (2 * w * w)); amps[k] = a;
+        if (a < 1e-4) continue;
+        const dp = 2 * Math.PI * k * F0 / SR;
+        for (let i = 0; i < K; i++) x[i] += a * Math.sin(dp * i + ph[k]);
+      }
+      const m = magFrame(x, 0);
+      let mx = 0; for (let n = 0; n < NB; n++) if (m[n] > mx) mx = m[n];
+      let d = '';
+      for (let n = 0; n < NB; n++) d += (n ? 'L' : 'M') + sx(n * HZ).toFixed(1) + ' ' + sy(m[n] / mx).toFixed(1);
+      spec.setAttribute('d', d);
+      const F = splitBin(split);
+      let lo = 0, hi = 0;
+      for (let n = 0; n < NB; n++) { const p = m[n] * m[n]; if (n < F) lo += p; else hi += p; }
+      const ber = lo / hi, { sc, bw } = centroidBandwidth(m);
+      const xs = sx(F * HZ);
+      lowRect.setAttribute('width', Math.max(0, xs - X0));
+      splitLn.setAttribute('x1', xs); splitLn.setAttribute('x2', xs);
+      splitLbl.setAttribute('x', xs + 5); splitLbl.textContent = 'split F = bin ' + F;
+      lowLbl.setAttribute('x', xs - 6); highLbl.setAttribute('x', xs + 6);
+      lowLbl.style.display = xs - X0 > 90 ? '' : 'none';
+      const xc = sx(sc), a = sx(Math.max(0, sc - bw)), b = sx(Math.min(SR / 2, sc + bw));
+      scLn.setAttribute('x1', xc); scLn.setAttribute('x2', xc);
+      bwPath.setAttribute('d', `M${a} 26 L${a} 38 M${a} 32 L${b} 32 M${b} 26 L${b} 38`);
+      const right = b + 6 + 70 < X1;
+      bwLbl.setAttribute('x', right ? b + 6 : a - 6); bwLbl.setAttribute('text-anchor', right ? 'start' : 'end');
+      bwLbl.textContent = 'SCₜ ± BWₜ';
+      binOut.textContent = F + ' of 1025';
+      berOut.textContent = fmtRatio(ber);
+      scOut.textContent = Math.round(sc) + ' Hz';
+      bwOut.textContent = Math.round(bw) + ' Hz';
+      status.textContent = (ber > 1 ? 'Lower bands hold more power than higher bands, so BER > 1.' : 'Higher bands hold more power, so BER < 1.') +
+        (bw < 300 ? ' Energy sits in a few bins: small bandwidth.' : bw > 1500 ? ' Energy is spread widely: large bandwidth.' : '');
+      if (osc && audioCtx) osc.setPeriodicWave(waveOf(audioCtx, amps));
+    };
+    draw();
+    [fcIn, wIn, spIn].forEach(el => el.addEventListener('input', draw));
+    const preset = (fc, w) => {
+      const f0 = +fcIn.value, w0 = +wIn.value;
+      tween(0, 1, k => { fcIn.value = Math.round(f0 + (fc - f0) * k); wIn.value = Math.round(w0 + (w - w0) * k); draw(); });
+    };
+    document.getElementById('frame-dull').addEventListener('click', () => preset(400, 250));
+    document.getElementById('frame-bright').addEventListener('click', () => preset(4500, 2000));
+    const stop = () => {
+      if (!osc) return;
+      const now = audioCtx.currentTime;
+      gain.gain.cancelScheduledValues(now); gain.gain.setValueAtTime(gain.gain.value, now); gain.gain.linearRampToValueAtTime(0, now + 0.05);
+      osc.stop(now + 0.06); osc = null; gain = null;
+      playBtn.textContent = 'Play'; playBtn.setAttribute('aria-pressed', 'false');
+    };
+    playBtn.addEventListener('click', () => {
+      if (osc) { stop(); return; }
+      const ctx = getCtx();
+      if (!ctx) { status.textContent = 'This browser has no Web Audio support, so the tone cannot play.'; return; }
+      osc = ctx.createOscillator(); osc.frequency.value = F0; osc.setPeriodicWave(waveOf(ctx, amps));
+      gain = ctx.createGain(); gain.gain.setValueAtTime(0, ctx.currentTime); gain.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 0.05);
+      osc.connect(gain); gain.connect(ctx.destination); osc.start();
+      playBtn.textContent = 'Stop'; playBtn.setAttribute('aria-pressed', 'true');
+    });
+  })();
+
+  /* ---------- Widget 2: feature curves for two synthetic clips ---------- */
+  (() => {
+    const svg = document.getElementById('curves-svg'); if (!svg) return;
+    const { rand, normal } = makeRand(4242);
+    const DUR = 3, L = DUR * SR, HOP = 512, NF = 1 + Math.floor(L / HOP);
+    const clipA = new Float32Array(L), clipB = new Float32Array(L);
+    /* A: two string-like chords, harmonics falling as 1/k², slow attack, light vibrato */
+    const chords = [[196.0, 246.9, 293.7], [220.0, 261.6, 329.6]];
+    for (let c = 0; c < 2; c++) {
+      const s0 = Math.floor(c * 1.5 * SR), s1 = Math.floor((c + 1) * 1.5 * SR);
+      for (const f of chords[c]) for (let k = 1; k <= 12; k++) {
+        const a = 0.3 / (k * k), dp = 2 * Math.PI * k * f / SR, p0 = 2 * Math.PI * rand();
+        for (let i = s0; i < s1; i++) {
+          const tt = (i - s0) / SR, env = Math.min(1, tt / 0.25) * Math.min(1, (s1 - i) / SR / 0.1);
+          clipA[i] += a * env * Math.sin(dp * (i - s0) + p0 + 0.0004 * k * f * Math.sin(2 * Math.PI * 5 * tt));
+        }
+      }
+    }
+    /* B: sawtooth power chord, kick on beats 1 and 3, snare on 2 and 4, hi-hat on every eighth note (120 bpm) */
+    for (const f of [82.41, 123.47, 164.81]) { let p = rand(); for (let i = 0; i < L; i++) { p += f / SR; p -= Math.floor(p); clipB[i] += 0.12 * (2 * p - 1); } }
+    let prev = 0;
+    for (let i = 0; i < L; i++) {
+      const tt = i / SR, beat = tt % 0.5, bi = Math.floor(tt / 0.5), eighth = tt % 0.25, wn = normal();
+      if (bi % 2 === 1) clipB[i] += 0.5 * wn * Math.exp(-beat / 0.07);
+      else clipB[i] += 0.8 * Math.sin(2 * Math.PI * (55 * beat + 1.2 * (1 - Math.exp(-beat / 0.03)))) * Math.exp(-beat / 0.12);
+      clipB[i] += 0.25 * (wn - prev) * Math.exp(-eighth / 0.025); prev = wn;
+    }
+    /* STFT (centred frames, hop 512) and per-frame features */
+    const prep = x => {
+      const cum = [], sc = [], bw = [];
+      for (let f = 0; f < NF; f++) {
+        const m = magFrame(x, f * HOP - K / 2), c = new Float64Array(NB + 1);
+        for (let n = 0; n < NB; n++) c[n + 1] = c[n] + m[n] * m[n];
+        cum.push(c);
+        const r = centroidBandwidth(m); sc.push(r.sc); bw.push(r.bw);
+      }
+      return { cum, sc, bw };
+    };
+    const A = prep(clipA), B = prep(clipB);
+    const berOf = (clip, F) => clip.cum.map(c => c[F] / (c[NB] - c[F]));
+    const median = v => { const s = [...v].sort((p, q) => p - q); return s[Math.floor(s.length / 2)]; };
+    const spIn = document.getElementById('curves-split'), spOut = document.getElementById('curves-split-out');
+    const aOut = document.getElementById('curves-a'), bOut = document.getElementById('curves-b'), status = document.getElementById('curves-status');
+    const radios = [...document.querySelectorAll('input[name="curves-feat"]')];
+    const X0 = 64, X1 = 620, Y0 = 40, Y1 = 240;
+    const sx = t => X0 + t / DUR * (X1 - X0);
+    const axisG = mk('g', {}, svg);
+    const lineA = mk('path', { style: 'fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round' }, svg);
+    const lineB = mk('path', { style: 'fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round' }, svg);
+    const legend = (x, styleStr, label) => { mk('line', { x1: x, x2: x + 22, y1: 14, y2: 14, style: styleStr }, svg); mk('text', { x: x + 28, y: 18, class: 'c-note' }, svg).textContent = label; };
+    legend(X0, 'stroke: var(--accent); stroke-width: 2.5', 'A · strings-like chords');
+    legend(X0 + 230, 'stroke: var(--ok); stroke-width: 2.5', 'B · sawtooth chord + drums');
+    const draw = () => {
+      const key = radios.find(r => r.checked).value, split = +spIn.value;
+      spOut.textContent = split + ' Hz';
+      spIn.disabled = key !== 'ber';
+      let va, vb, fmt;
+      if (key === 'ber') { const F = splitBin(split); va = berOf(A, F); vb = berOf(B, F); fmt = fmtRatio; }
+      else { va = A[key]; vb = B[key]; fmt = v => Math.round(v) + ' Hz'; }
+      axisG.replaceChildren();
+      const g = mk('g', { class: 'c-grid' }, axisG);
+      let sy;
+      if (key === 'ber') {
+        const all = va.concat(vb).map(v => Math.log10(v));
+        let lo = Math.floor(Math.min(...all)), hi = Math.ceil(Math.max(...all)); if (hi === lo) hi = lo + 1;
+        sy = v => Y1 - (Math.log10(v) - lo) / (hi - lo) * (Y1 - Y0);
+        const step = hi - lo > 8 ? 2 : 1;
+        for (let e = lo; e <= hi; e += step) {
+          mk('line', { x1: X0, x2: X1, y1: sy(Math.pow(10, e)), y2: sy(Math.pow(10, e)) }, g);
+          mk('text', { x: X0 - 8, y: sy(Math.pow(10, e)) + 4, 'text-anchor': 'end', class: 'c-tick' }, axisG).textContent = '10' + sup(e);
+        }
+        mk('text', { x: X0, y: Y0 - 8, class: 'c-title' }, axisG).textContent = 'BERₜ (log scale)';
+      } else {
+        const top = Math.ceil(Math.max(...va, ...vb) / 1000) * 1000, step = top > 4000 ? 2000 : 1000;
+        sy = v => Y1 - v / top * (Y1 - Y0);
+        for (let v = 0; v <= top; v += step) {
+          mk('line', { x1: X0, x2: X1, y1: sy(v), y2: sy(v) }, g);
+          mk('text', { x: X0 - 8, y: sy(v) + 4, 'text-anchor': 'end', class: 'c-tick' }, axisG).textContent = v;
+        }
+        mk('text', { x: X0, y: Y0 - 8, class: 'c-title' }, axisG).textContent = (key === 'sc' ? 'spectral centroid SCₜ' : 'bandwidth BWₜ') + ' (Hz)';
+      }
+      for (let t = 0; t <= DUR; t += 0.5) mk('text', { x: sx(t), y: Y1 + 16, 'text-anchor': 'middle', class: 'c-tick' }, axisG).textContent = t;
+      mk('text', { x: X1, y: Y1 + 34, 'text-anchor': 'end', class: 'c-title' }, axisG).textContent = 'time (s) = frame × 512 / 22050';
+      mk('line', { x1: X0, x2: X1, y1: Y1, y2: Y1, class: 'c-axis' }, axisG);
+      const path = v => v.map((y, f) => (f ? 'L' : 'M') + sx(f * HOP / SR).toFixed(1) + ' ' + sy(y).toFixed(1)).join('');
+      lineA.setAttribute('d', path(va)); lineB.setAttribute('d', path(vb));
+      aOut.textContent = fmt(median(va)); bOut.textContent = fmt(median(vb));
+      const aHigher = va.filter((v, i) => v > vb[i]).length / NF;
+      const name = { ber: 'BER', sc: 'centroid', bw: 'bandwidth' }[key];
+      status.textContent = aHigher >= 0.5
+        ? `Clip A has the higher ${name} in ${Math.round(aHigher * 100)}% of the ${NF} frames.`
+        : `Clip B has the higher ${name} in ${Math.round((1 - aHigher) * 100)}% of the ${NF} frames.`;
+    };
+    draw();
+    spIn.addEventListener('input', draw);
+    radios.forEach(r => r.addEventListener('change', draw));
+    /* listening: each button plays its clip once; pressing again stops it */
+    const players = {};
+    const stopAll = () => Object.values(players).forEach(p => p.stop());
+    [['curves-play-a', clipA, 'Play clip A'], ['curves-play-b', clipB, 'Play clip B']].forEach(([id, clip, label]) => {
+      const btn = document.getElementById(id); let src = null;
+      const reset = () => { src = null; btn.textContent = label; btn.setAttribute('aria-pressed', 'false'); };
+      players[id] = { stop: () => { if (src) { const s = src; reset(); s.stop(); } } };
+      btn.addEventListener('click', () => {
+        if (src) { players[id].stop(); return; }
+        stopAll();
+        const ctx = getCtx(); if (!ctx) { status.textContent = 'This browser has no Web Audio support, so the clips cannot play.'; return; }
+        let peak = 0; for (let i = 0; i < clip.length; i++) peak = Math.max(peak, Math.abs(clip[i]));
+        const buf = ctx.createBuffer(1, clip.length, SR), ch = buf.getChannelData(0);
+        for (let i = 0; i < clip.length; i++) ch[i] = clip[i] / peak * 0.5;
+        const g = ctx.createGain(); g.gain.value = 0.6;
+        src = ctx.createBufferSource(); src.buffer = buf; src.connect(g); g.connect(ctx.destination);
+        const me = src; src.onended = () => { if (src === me) reset(); };
+        src.start();
+        btn.textContent = 'Stop'; btn.setAttribute('aria-pressed', 'true');
+      });
+    });
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Part 2 · Digital audio and audio features · Audio for ML · MLT Notes</title>
+<meta name="description" content="Notes on Valerio Velardo's Audio Signal Processing for Machine Learning, Part 2 (videos 4–6): analog-to-digital conversion, sampling rate, Nyquist frequency, aliasing, quantization and bit depth; five ways to categorize audio features; and the time- and frequency-domain extraction pipelines with framing, Hann windowing and overlapping frames.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232647C9%22/%3E%3Cpath d=%22M7 23 L13 9 L16 17 L19 9 L25 23%22 fill=%22none%22 stroke=%22white%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="notes.css">
+<script src="theme.js"></script>
+<script>
+window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner gutter">
+    <!-- PARTNAV:START --><nav class="partnav" aria-label="Parts"><a href="index.html#audio">All notes</a><span class="sep">/</span><span>Audio for ML · Part 2 of 9</span><span class="sep">·</span><a href="asp-01.html">← Part 1</a><span class="sep">·</span><a href="asp-03.html">Part 3 →</a></nav><!-- PARTNAV:END -->
+    <div class="eyebrow">Valerio Velardo · Audio Signal Processing for ML</div>
+    <h1>Digital audio, and the audio features ML uses</h1>
+    <p class="lede">How sound becomes a digital signal through sampling and quantization, and what the sampling rate and bit depth decide. Then the ways to categorize the audio features that machine learning uses, and the frame-by-frame pipelines that extract them, with windowing against spectral leakage and overlapping frames.</p>
+    <div class="meta">
+      <span><b>Part 2</b> of 9</span>
+      <span>Teacher <b>Valerio Velardo</b></span>
+      <span>Videos <b>V4–V6</b></span>
+      <span>About <b>70 min</b> of video</span>
+    </div>
+    <div class="watch">
+      <a class="btn solid" href="https://www.youtube.com/watch?v=daB9naGBVv4" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · Audio signals</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · Types of audio features</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=8A-W1xk7qs8" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · Extracting audio features</a>
+    </div>
+  </div>
+</header>
+
+<div class="page gutter">
+  <nav class="toc" aria-label="Contents">
+    <div>
+      <h4>V4 · Audio signals</h4>
+      <ul>
+        <li><a href="#analog-digital">Analog and digital</a></li>
+        <li><a href="#sampling">Sampling</a></li>
+        <li><a href="#nyquist">Nyquist frequency</a></li>
+        <li><a href="#aliasing">Aliasing</a></li>
+        <li><a href="#quantization">Quantization, bit depth</a></li>
+        <li><a href="#memory">Memory per minute</a></li>
+        <li><a href="#dynamic-range">Dynamic range, SQNR</a></li>
+        <li><a href="#record-play">Recording and playback</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V5 · Types of audio features</h4>
+      <ul>
+        <li><a href="#why-features">Why audio features</a></li>
+        <li><a href="#abstraction">Level of abstraction</a></li>
+        <li><a href="#temporal-scope">Temporal scope</a></li>
+        <li><a href="#music-aspect">Music aspect</a></li>
+        <li><a href="#signal-domain">Signal domain</a></li>
+        <li><a href="#ml-approach">Traditional ML vs DL</a></li>
+        <li><a href="#audio-systems">Three kinds of systems</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V6 · Extracting audio features</h4>
+      <ul>
+        <li><a href="#time-pipeline">Time-domain pipeline</a></li>
+        <li><a href="#frames">Frames and frame size</a></li>
+        <li><a href="#aggregate">Aggregation</a></li>
+        <li><a href="#freq-pipeline">Frequency-domain pipeline</a></li>
+        <li><a href="#leakage">Spectral leakage</a></li>
+        <li><a href="#windowing">Hann windowing</a></li>
+        <li><a href="#overlap">Overlap and hop length</a></li>
+        <li><a href="#freq-finish">Both pipelines</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Revision</h4>
+      <ul>
+        <li><a href="#terms">Key terms</a></li>
+        <li><a href="#test">Test yourself</a></li>
+        <li><a href="index.html#audio">All notes</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <div class="glance" id="glance">
+      <h2>At a glance</h2>
+      <ul>
+        <li><b>Analog-to-digital conversion</b> turns sound into numbers in two steps. <b>Sampling</b> makes time discrete: one sample every \(T\) seconds, so \(s_r = 1/T\) samples per second. <b>Quantization</b> makes amplitude discrete: \(2^Q\) levels for a bit depth of \(Q\). CD audio uses 44.1 kHz and 16 bits.</li>
+        <li>The <b>Nyquist frequency</b> \(f_N = s_r/2\) is the highest frequency a digital signal can carry. Anything above it <b>aliases</b> down to a lower frequency. For CD audio \(f_N = 22{,}050\) Hz, just above the roughly 20 kHz limit of hearing.</li>
+        <li>More bits mean less quantization error and a wider dynamic range, about 6.02 dB per bit: 16 bits give about 96 dB. One minute of 16-bit, 44.1 kHz mono audio takes about 5.05 MB.</li>
+        <li>Audio features can be sorted by level of abstraction, temporal scope, music aspect, signal domain and ML approach. The series follows the <b>signal domain</b>: time-domain, frequency-domain and time-frequency features.</li>
+        <li>Traditional ML relies on hand-picked features (<b>feature engineering</b>). Deep learning takes spectrograms or raw audio and learns its own features.</li>
+        <li>Extraction pipeline: ADC, then <b>framing</b> (frame size \(K\), a power of 2), then for frequency features a <b>Hann window</b> and the Fourier transform, then features per frame, then <b>aggregation</b>. The window fights spectral leakage; overlapping frames (hop length \(H &lt; K\)) win back what the window removes.</li>
+      </ul>
+    </div>
+
+    <!-- ============ V4 ============ -->
+    <section id="analog-digital">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=25s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 0:25</a>
+        <h2>Analog and digital signals</h2>
+      </div>
+      <p>An <dfn>audio signal</dfn> is a representation of sound. It encodes all the information we need to reproduce the sound. The difficulty is that sound is a mechanical wave and analog by nature, while we want to process it with digital machines such as computers. This video is about getting from one to the other. Sound itself, waveforms, frequency and amplitude are covered in <a href="asp-01.html">Part 1</a>.</p>
+      <p>An <dfn>analog signal</dfn> has continuous values on both axes: time on the x-axis, amplitude (for sound, air pressure) on the y-axis. Its resolution is infinite. Zoom from seconds to microseconds to picoseconds and there is still a real-valued point at every instant, and every amplitude is a real number too. Storing that exactly would need infinite memory.</p>
+      <p>A <dfn>digital signal</dfn> is a sequence of discrete values, like snapshots of the continuous signal taken at chosen moments. Each value can only be one of a finite set of numbers, a tiny subset of the real numbers.</p>
+      <p>The move from analog to digital is <dfn>analog-to-digital conversion</dfn> (ADC). It has two steps, <b>sampling</b> and <b>quantization</b>, and its output is a digital audio signal. You will also meet the name <dfn>pulse-code modulation</dfn> (PCM) for this kind of signal.</p>
+    </section>
+
+    <section id="sampling">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=234s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 3:54</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=377s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 6:17 low vs high rate</a>
+        </div>
+        <h2>Sampling: making time discrete</h2>
+      </div>
+      <p>Sampling takes the value of the wave at specific points in time. We fix a <dfn>sampling period</dfn> \(T\) and take one sample every \(T\) seconds, so the samples are equally spaced in time.</p>
+      <div class="eq">\[ t_n = n \cdot T \qquad\qquad s_r = \frac{1}{T} \]</div>
+      <p>The first formula locates sample \(n\) on the time axis. The second defines the <dfn>sampling rate</dfn> \(s_r\), the inverse of the period. It is a frequency, measured in hertz, and counts the samples in each second of the digital signal.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 262" role="img" aria-label="Left: a smooth wave with 21 samples taken at equal time steps T; the ninth sample sits at time 9T. Right: the same samples rounded to the nearest of 8 amplitude levels labelled 000 to 111, drawn as a staircase; short lines show the rounding error.">
+          <text class="d-h" x="20" y="22">Sampling: time becomes discrete</text>
+          <line class="d-rule" x1="40" y1="128" x2="308" y2="128"/>
+          <line class="d-rule" x1="40" y1="46" x2="40" y2="210"/>
+          <polyline class="d-ln" style="stroke-width:1.2" points="40,118.6 40.9,116.9 41.7,115.2 42.6,113.5 43.5,111.9 44.3,110.2 45.2,108.6 46.1,107 46.9,105.3 47.8,103.8 48.7,102.2 49.5,100.6 50.4,99.1 51.3,97.6 52.1,96.1 53,94.6 53.9,93.2 54.7,91.8 55.6,90.4 56.5,89 57.3,87.7 58.2,86.4 59.1,85.1 59.9,83.9 60.8,82.7 61.7,81.5 62.5,80.3 63.4,79.2 64.3,78.2 65.1,77.1 66,76.1 66.9,75.2 67.7,74.3 68.6,73.4 69.5,72.6 70.3,71.8 71.2,71 72.1,70.3 72.9,69.6 73.8,69 74.7,68.4 75.5,67.9 76.4,67.4 77.3,67 78.1,66.6 79,66.2 79.9,65.9 80.7,65.6 81.6,65.4 82.5,65.2 83.3,65.1 84.2,65 85.1,65 85.9,65 86.8,65.1 87.7,65.2 88.5,65.3 89.4,65.5 90.3,65.8 91.1,66.1 92,66.4 92.9,66.8 93.7,67.2 94.6,67.7 95.5,68.2 96.3,68.8 97.2,69.4 98.1,70.1 98.9,70.8 99.8,71.5 100.7,72.3 101.5,73.1 102.4,74 103.3,74.9 104.1,75.8 105,76.8 105.9,77.8 106.7,78.8 107.6,79.9 108.5,81.1 109.3,82.2 110.2,83.4 111.1,84.6 111.9,85.9 112.8,87.2 113.7,88.5 114.5,89.9 115.4,91.2 116.3,92.7 117.1,94.1 118,95.5 118.9,97 119.7,98.5 120.6,100.1 121.5,101.6 122.3,103.2 123.2,104.8 124.1,106.4 124.9,108 125.8,109.6 126.7,111.3 127.5,112.9 128.4,114.6 129.3,116.3 130.1,118 131,119.7 131.9,121.4 132.7,123.1 133.6,124.8 134.5,126.5 135.3,128.2 136.2,129.9 137.1,131.6 137.9,133.4 138.8,135.1 139.7,136.8 140.5,138.5 141.4,140.1 142.3,141.8 143.1,143.5 144,145.1 144.9,146.8 145.7,148.4 146.6,150 147.5,151.6 148.3,153.2 149.2,154.8 150.1,156.3 150.9,157.8 151.8,159.3 152.7,160.8 153.5,162.3 154.4,163.7 155.3,165.1 156.1,166.5 157,167.8 157.9,169.1 158.7,170.4 159.6,171.7 160.5,172.9 161.3,174.1 162.2,175.2 163.1,176.3 163.9,177.4 164.8,178.5 165.7,179.5 166.5,180.4 167.4,181.4 168.3,182.3 169.1,183.1 170,183.9 170.9,184.7 171.7,185.4 172.6,186.1 173.5,186.8 174.3,187.3 175.2,187.9 176.1,188.4 176.9,188.9 177.8,189.3 178.7,189.7 179.5,190 180.4,190.3 181.3,190.5 182.1,190.7 183,190.8 183.9,190.9 184.7,191 185.6,191 186.5,191 187.3,190.9 188.2,190.7 189.1,190.5 189.9,190.3 190.8,190 191.7,189.7 192.5,189.3 193.4,188.9 194.3,188.5 195.1,188 196,187.4 196.9,186.8 197.7,186.2 198.6,185.5 199.5,184.8 200.3,184 201.2,183.2 202.1,182.4 202.9,181.5 203.8,180.6 204.7,179.6 205.5,178.6 206.4,177.6 207.3,176.5 208.1,175.4 209,174.2 209.9,173 210.7,171.8 211.6,170.6 212.5,169.3 213.3,168 214.2,166.7 215.1,165.3 215.9,163.9 216.8,162.5 217.7,161 218.5,159.5 219.4,158 220.3,156.5 221.1,155 222,153.4 222.9,151.9 223.7,150.3 224.6,148.6 225.5,147 226.3,145.4 227.2,143.7 228.1,142 228.9,140.4 229.8,138.7 230.7,137 231.5,135.3 232.4,133.6 233.3,131.9 234.1,130.2 235,128.4 235.9,126.7 236.7,125 237.6,123.3 238.5,121.6 239.3,119.9 240.2,118.2 241.1,116.5 241.9,114.8 242.8,113.1 243.7,111.5 244.5,109.8 245.4,108.2 246.3,106.6 247.1,105 248,103.4 248.9,101.8 249.7,100.3 250.6,98.7 251.5,97.2 252.3,95.7 253.2,94.3 254.1,92.8 254.9,91.4 255.8,90.1 256.7,88.7 257.5,87.4 258.4,86.1 259.3,84.8 260.1,83.6 261,82.4 261.9,81.2 262.7,80.1 263.6,79 264.5,77.9 265.3,76.9 266.2,75.9 267.1,75 267.9,74.1 268.8,73.2 269.7,72.4 270.5,71.6 271.4,70.8 272.3,70.1 273.1,69.5 274,68.9 274.9,68.3 275.7,67.8 276.6,67.3 277.5,66.9 278.3,66.5 279.2,66.1 280.1,65.8 280.9,65.6 281.8,65.4 282.7,65.2 283.5,65.1 284.4,65 285.3,65 286.1,65 287,65.1 287.9,65.2 288.7,65.4 289.6,65.6 290.5,65.9 291.3,66.2 292.2,66.5 293.1,66.9 293.9,67.3 294.8,67.8 295.7,68.4 296.5,68.9 297.4,69.6 298.3,70.2 299.1,70.9 300,71.7"/>
+          <line class="d-ln-mut" x1="40" y1="128" x2="40" y2="118.6"/>
+          <line class="d-ln-mut" x1="53" y1="128" x2="53" y2="94.6"/>
+          <line class="d-ln-mut" x1="66" y1="128" x2="66" y2="76.1"/>
+          <line class="d-ln-mut" x1="79" y1="128" x2="79" y2="66.2"/>
+          <line class="d-ln-mut" x1="92" y1="128" x2="92" y2="66.4"/>
+          <line class="d-ln-mut" x1="105" y1="128" x2="105" y2="76.8"/>
+          <line class="d-ln-mut" x1="118" y1="128" x2="118" y2="95.5"/>
+          <line class="d-ln-mut" x1="131" y1="128" x2="131" y2="119.7"/>
+          <line class="d-ln-mut" x1="144" y1="128" x2="144" y2="145.1"/>
+          <line class="d-ln-mut" x1="157" y1="128" x2="157" y2="167.8"/>
+          <line class="d-ln-mut" x1="170" y1="128" x2="170" y2="183.9"/>
+          <line class="d-ln-mut" x1="183" y1="128" x2="183" y2="190.8"/>
+          <line class="d-ln-mut" x1="196" y1="128" x2="196" y2="187.4"/>
+          <line class="d-ln-mut" x1="209" y1="128" x2="209" y2="174.2"/>
+          <line class="d-ln-mut" x1="222" y1="128" x2="222" y2="153.4"/>
+          <line class="d-ln-mut" x1="235" y1="128" x2="235" y2="128.4"/>
+          <line class="d-ln-mut" x1="248" y1="128" x2="248" y2="103.4"/>
+          <line class="d-ln-mut" x1="261" y1="128" x2="261" y2="82.4"/>
+          <line class="d-ln-mut" x1="274" y1="128" x2="274" y2="68.9"/>
+          <line class="d-ln-mut" x1="287" y1="128" x2="287" y2="65.1"/>
+          <line class="d-ln-mut" x1="300" y1="128" x2="300" y2="71.7"/>
+          <circle class="pt-tree" cx="40" cy="118.6" r="3.6"/>
+          <circle class="pt-tree" cx="53" cy="94.6" r="3.6"/>
+          <circle class="pt-tree" cx="66" cy="76.1" r="3.6"/>
+          <circle class="pt-tree" cx="79" cy="66.2" r="3.6"/>
+          <circle class="pt-tree" cx="92" cy="66.4" r="3.6"/>
+          <circle class="pt-tree" cx="105" cy="76.8" r="3.6"/>
+          <circle class="pt-tree" cx="118" cy="95.5" r="3.6"/>
+          <circle class="pt-tree" cx="131" cy="119.7" r="3.6"/>
+          <circle class="pt-tree" cx="144" cy="145.1" r="3.6"/>
+          <circle class="pt-tree" cx="157" cy="167.8" r="3.6"/>
+          <circle class="pt-tree" cx="170" cy="183.9" r="3.6"/>
+          <circle class="pt-tree" cx="183" cy="190.8" r="3.6"/>
+          <circle class="pt-tree" cx="196" cy="187.4" r="3.6"/>
+          <circle class="pt-tree" cx="209" cy="174.2" r="3.6"/>
+          <circle class="pt-tree" cx="222" cy="153.4" r="3.6"/>
+          <circle class="pt-tree" cx="235" cy="128.4" r="3.6"/>
+          <circle class="pt-tree" cx="248" cy="103.4" r="3.6"/>
+          <circle class="pt-tree" cx="261" cy="82.4" r="3.6"/>
+          <circle class="pt-tree" cx="274" cy="68.9" r="3.6"/>
+          <circle class="pt-tree" cx="287" cy="65.1" r="3.6"/>
+          <circle class="pt-tree" cx="300" cy="71.7" r="3.6"/>
+          <path class="d-ln" d="M66 211 V216 H79 V211"/>
+          <text class="d-t" x="72.5" y="231" text-anchor="middle">T</text>
+          <line class="d-ln" style="stroke-width:1" x1="104" y1="167.8" x2="151" y2="167.8"/>
+          <text class="d-s" x="100" y="171.8" text-anchor="end">t₉ = 9T</text>
+          <circle class="pt-new" cx="157" cy="167.8" r="4.6"/>
+          <text class="d-al" x="306" y="132">t</text>
+          <text class="d-s" x="20" y="250">dots: samples, one every T seconds, so sᵣ = 1/T per second</text>
+          <line class="d-rule" x1="350" y1="10" x2="350" y2="256"/>
+          <text class="d-h" x="370" y="22">Quantization: amplitude becomes discrete</text>
+          <line class="d-rule" x1="372" y1="128" x2="640" y2="128"/>
+          <line class="d-rule" x1="372" y1="46" x2="372" y2="210"/>
+          <polyline class="d-ln" style="stroke-width:1.2" points="372,118.6 372.9,116.9 373.7,115.2 374.6,113.5 375.5,111.9 376.3,110.2 377.2,108.6 378.1,107 378.9,105.3 379.8,103.8 380.7,102.2 381.5,100.6 382.4,99.1 383.3,97.6 384.1,96.1 385,94.6 385.9,93.2 386.7,91.8 387.6,90.4 388.5,89 389.3,87.7 390.2,86.4 391.1,85.1 391.9,83.9 392.8,82.7 393.7,81.5 394.5,80.3 395.4,79.2 396.3,78.2 397.1,77.1 398,76.1 398.9,75.2 399.7,74.3 400.6,73.4 401.5,72.6 402.3,71.8 403.2,71 404.1,70.3 404.9,69.6 405.8,69 406.7,68.4 407.5,67.9 408.4,67.4 409.3,67 410.1,66.6 411,66.2 411.9,65.9 412.7,65.6 413.6,65.4 414.5,65.2 415.3,65.1 416.2,65 417.1,65 417.9,65 418.8,65.1 419.7,65.2 420.5,65.3 421.4,65.5 422.3,65.8 423.1,66.1 424,66.4 424.9,66.8 425.7,67.2 426.6,67.7 427.5,68.2 428.3,68.8 429.2,69.4 430.1,70.1 430.9,70.8 431.8,71.5 432.7,72.3 433.5,73.1 434.4,74 435.3,74.9 436.1,75.8 437,76.8 437.9,77.8 438.7,78.8 439.6,79.9 440.5,81.1 441.3,82.2 442.2,83.4 443.1,84.6 443.9,85.9 444.8,87.2 445.7,88.5 446.5,89.9 447.4,91.2 448.3,92.7 449.1,94.1 450,95.5 450.9,97 451.7,98.5 452.6,100.1 453.5,101.6 454.3,103.2 455.2,104.8 456.1,106.4 456.9,108 457.8,109.6 458.7,111.3 459.5,112.9 460.4,114.6 461.3,116.3 462.1,118 463,119.7 463.9,121.4 464.7,123.1 465.6,124.8 466.5,126.5 467.3,128.2 468.2,129.9 469.1,131.6 469.9,133.4 470.8,135.1 471.7,136.8 472.5,138.5 473.4,140.1 474.3,141.8 475.1,143.5 476,145.1 476.9,146.8 477.7,148.4 478.6,150 479.5,151.6 480.3,153.2 481.2,154.8 482.1,156.3 482.9,157.8 483.8,159.3 484.7,160.8 485.5,162.3 486.4,163.7 487.3,165.1 488.1,166.5 489,167.8 489.9,169.1 490.7,170.4 491.6,171.7 492.5,172.9 493.3,174.1 494.2,175.2 495.1,176.3 495.9,177.4 496.8,178.5 497.7,179.5 498.5,180.4 499.4,181.4 500.3,182.3 501.1,183.1 502,183.9 502.9,184.7 503.7,185.4 504.6,186.1 505.5,186.8 506.3,187.3 507.2,187.9 508.1,188.4 508.9,188.9 509.8,189.3 510.7,189.7 511.5,190 512.4,190.3 513.3,190.5 514.1,190.7 515,190.8 515.9,190.9 516.7,191 517.6,191 518.5,191 519.3,190.9 520.2,190.7 521.1,190.5 521.9,190.3 522.8,190 523.7,189.7 524.5,189.3 525.4,188.9 526.3,188.5 527.1,188 528,187.4 528.9,186.8 529.7,186.2 530.6,185.5 531.5,184.8 532.3,184 533.2,183.2 534.1,182.4 534.9,181.5 535.8,180.6 536.7,179.6 537.5,178.6 538.4,177.6 539.3,176.5 540.1,175.4 541,174.2 541.9,173 542.7,171.8 543.6,170.6 544.5,169.3 545.3,168 546.2,166.7 547.1,165.3 547.9,163.9 548.8,162.5 549.7,161 550.5,159.5 551.4,158 552.3,156.5 553.1,155 554,153.4 554.9,151.9 555.7,150.3 556.6,148.6 557.5,147 558.3,145.4 559.2,143.7 560.1,142 560.9,140.4 561.8,138.7 562.7,137 563.5,135.3 564.4,133.6 565.3,131.9 566.1,130.2 567,128.4 567.9,126.7 568.7,125 569.6,123.3 570.5,121.6 571.3,119.9 572.2,118.2 573.1,116.5 573.9,114.8 574.8,113.1 575.7,111.5 576.5,109.8 577.4,108.2 578.3,106.6 579.1,105 580,103.4 580.9,101.8 581.7,100.3 582.6,98.7 583.5,97.2 584.3,95.7 585.2,94.3 586.1,92.8 586.9,91.4 587.8,90.1 588.7,88.7 589.5,87.4 590.4,86.1 591.3,84.8 592.1,83.6 593,82.4 593.9,81.2 594.7,80.1 595.6,79 596.5,77.9 597.3,76.9 598.2,75.9 599.1,75 599.9,74.1 600.8,73.2 601.7,72.4 602.5,71.6 603.4,70.8 604.3,70.1 605.1,69.5 606,68.9 606.9,68.3 607.7,67.8 608.6,67.3 609.5,66.9 610.3,66.5 611.2,66.1 612.1,65.8 612.9,65.6 613.8,65.4 614.7,65.2 615.5,65.1 616.4,65 617.3,65 618.1,65 619,65.1 619.9,65.2 620.7,65.4 621.6,65.6 622.5,65.9 623.3,66.2 624.2,66.5 625.1,66.9 625.9,67.3 626.8,67.8 627.7,68.4 628.5,68.9 629.4,69.6 630.3,70.2 631.1,70.9 632,71.7"/>
+          <line class="d-ln-mut d-dash" x1="372" y1="191" x2="632" y2="191"/>
+          <text class="d-al" x="642" y="195">000</text>
+          <line class="d-ln-mut d-dash" x1="372" y1="173" x2="632" y2="173"/>
+          <text class="d-al" x="642" y="177">001</text>
+          <line class="d-ln-mut d-dash" x1="372" y1="155" x2="632" y2="155"/>
+          <text class="d-al" x="642" y="159">010</text>
+          <line class="d-ln-mut d-dash" x1="372" y1="137" x2="632" y2="137"/>
+          <text class="d-al" x="642" y="141">011</text>
+          <line class="d-ln-mut d-dash" x1="372" y1="119" x2="632" y2="119"/>
+          <text class="d-al" x="642" y="123">100</text>
+          <line class="d-ln-mut d-dash" x1="372" y1="101" x2="632" y2="101"/>
+          <text class="d-al" x="642" y="105">101</text>
+          <line class="d-ln-mut d-dash" x1="372" y1="83" x2="632" y2="83"/>
+          <text class="d-al" x="642" y="87">110</text>
+          <line class="d-ln-mut d-dash" x1="372" y1="65" x2="632" y2="65"/>
+          <text class="d-al" x="642" y="69">111</text>
+          <polyline class="d-ln-acc" points="372,119 385,119 385,101 398,101 398,83 411,83 411,65 424,65 424,65 437,65 437,83 450,83 450,101 463,101 463,119 476,119 476,137 489,137 489,173 502,173 502,191 515,191 515,191 528,191 528,191 541,191 541,173 554,173 554,155 567,155 567,137 580,137 580,101 593,101 593,83 606,83 606,65 619,65 619,65 632,65 632,65 632,65"/>
+          <line class="d-ln" style="stroke-width:1" x1="385" y1="94.6" x2="385" y2="101"/>
+          <line class="d-ln" style="stroke-width:1" x1="398" y1="76.1" x2="398" y2="83"/>
+          <line class="d-ln" style="stroke-width:1" x1="437" y1="76.8" x2="437" y2="83"/>
+          <line class="d-ln" style="stroke-width:1" x1="450" y1="95.5" x2="450" y2="101"/>
+          <line class="d-ln" style="stroke-width:1" x1="476" y1="145.1" x2="476" y2="137"/>
+          <line class="d-ln" style="stroke-width:1" x1="489" y1="167.8" x2="489" y2="173"/>
+          <line class="d-ln" style="stroke-width:1" x1="502" y1="183.9" x2="502" y2="191"/>
+          <line class="d-ln" style="stroke-width:1" x1="528" y1="187.4" x2="528" y2="191"/>
+          <line class="d-ln" style="stroke-width:1" x1="567" y1="128.4" x2="567" y2="137"/>
+          <line class="d-ln" style="stroke-width:1" x1="606" y1="68.9" x2="606" y2="65"/>
+          <line class="d-ln" style="stroke-width:1" x1="632" y1="71.7" x2="632" y2="65"/>
+          <circle class="pt-no" cx="372" cy="118.6" r="3"/>
+          <circle class="pt-tree" cx="372" cy="119" r="3.4"/>
+          <circle class="pt-no" cx="385" cy="94.6" r="3"/>
+          <circle class="pt-tree" cx="385" cy="101" r="3.4"/>
+          <circle class="pt-no" cx="398" cy="76.1" r="3"/>
+          <circle class="pt-tree" cx="398" cy="83" r="3.4"/>
+          <circle class="pt-no" cx="411" cy="66.2" r="3"/>
+          <circle class="pt-tree" cx="411" cy="65" r="3.4"/>
+          <circle class="pt-no" cx="424" cy="66.4" r="3"/>
+          <circle class="pt-tree" cx="424" cy="65" r="3.4"/>
+          <circle class="pt-no" cx="437" cy="76.8" r="3"/>
+          <circle class="pt-tree" cx="437" cy="83" r="3.4"/>
+          <circle class="pt-no" cx="450" cy="95.5" r="3"/>
+          <circle class="pt-tree" cx="450" cy="101" r="3.4"/>
+          <circle class="pt-no" cx="463" cy="119.7" r="3"/>
+          <circle class="pt-tree" cx="463" cy="119" r="3.4"/>
+          <circle class="pt-no" cx="476" cy="145.1" r="3"/>
+          <circle class="pt-tree" cx="476" cy="137" r="3.4"/>
+          <circle class="pt-no" cx="489" cy="167.8" r="3"/>
+          <circle class="pt-tree" cx="489" cy="173" r="3.4"/>
+          <circle class="pt-no" cx="502" cy="183.9" r="3"/>
+          <circle class="pt-tree" cx="502" cy="191" r="3.4"/>
+          <circle class="pt-no" cx="515" cy="190.8" r="3"/>
+          <circle class="pt-tree" cx="515" cy="191" r="3.4"/>
+          <circle class="pt-no" cx="528" cy="187.4" r="3"/>
+          <circle class="pt-tree" cx="528" cy="191" r="3.4"/>
+          <circle class="pt-no" cx="541" cy="174.2" r="3"/>
+          <circle class="pt-tree" cx="541" cy="173" r="3.4"/>
+          <circle class="pt-no" cx="554" cy="153.4" r="3"/>
+          <circle class="pt-tree" cx="554" cy="155" r="3.4"/>
+          <circle class="pt-no" cx="567" cy="128.4" r="3"/>
+          <circle class="pt-tree" cx="567" cy="137" r="3.4"/>
+          <circle class="pt-no" cx="580" cy="103.4" r="3"/>
+          <circle class="pt-tree" cx="580" cy="101" r="3.4"/>
+          <circle class="pt-no" cx="593" cy="82.4" r="3"/>
+          <circle class="pt-tree" cx="593" cy="83" r="3.4"/>
+          <circle class="pt-no" cx="606" cy="68.9" r="3"/>
+          <circle class="pt-tree" cx="606" cy="65" r="3.4"/>
+          <circle class="pt-no" cx="619" cy="65.1" r="3"/>
+          <circle class="pt-tree" cx="619" cy="65" r="3.4"/>
+          <circle class="pt-no" cx="632" cy="71.7" r="3"/>
+          <circle class="pt-tree" cx="632" cy="65" r="3.4"/>
+          <text class="d-s" x="370" y="250">rings: true sample · dots: nearest of 2³ = 8 levels</text>
+          </svg>
+        </div>
+        <figcaption><b>The two steps of ADC.</b> Left: 21 samples of a smooth wave, one every \(T\); sample \(n\) sits at \(t_n = nT\). Right: the same samples rounded to the nearest of 8 levels (3 bits, labelled in binary; the slide uses 4 bits and 16 levels). The gap between each ring and its dot is the quantization error. Illustrative wave, drawn to scale.</figcaption>
+      </figure>
+
+      <p>To see what the rate changes, picture each sample as a thin vertical bar under the curve. At a low sampling rate the bars are wide, and the area they cover differs noticeably from the area under the continuous curve. At a high rate they hug the curve. That difference is the <dfn>sampling error</dfn>, the information we lose by sampling. The higher the sampling rate, the lower the sampling error.</p>
+      <p>Which rate to use has no single answer; it depends on what you need to do. A more useful question is why the standard rates are what they are.</p>
+    </section>
+
+    <section id="nyquist">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=501s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 8:21</a>
+        <h2>Why 44.1 kHz? The Nyquist frequency</h2>
+      </div>
+      <p>CD audio is sampled at 44.1 kHz. The number is arbitrary to an extent, but there is reasoning behind it, and it needs the <dfn>Nyquist frequency</dfn> from the Nyquist theorem. It is half the sampling rate:</p>
+      <div class="eq">\[ f_N = \frac{s_r}{2} \qquad\qquad \text{CD: } f_N = \frac{44{,}100}{2} = 22{,}050 \text{ Hz} \]</div>
+      <p>\(f_N\) is the upper bound on the frequencies a digital signal can contain without artifacts. Up to \(f_N\) we can reconstruct the signal. Frequencies above it produce artifacts.</p>
+      <p>22,050 Hz sits just above the upper limit of human hearing, about 20 kHz (<a href="asp-01.html">Part 1</a>). So a CD can carry the whole audible range with no artifacts. That is why 44.1 kHz was chosen.</p>
+      <p class="callout">Not in the video: the Nyquist–Shannon sampling theorem makes this exact. A signal whose frequencies all lie below \(s_r/2\) is completely determined by its samples, which means more than two samples per cycle of its highest frequency. For such a signal the “sampling error” picture above is only an intuition: what a too-low rate really costs is the frequencies above \(f_N\).</p>
+    </section>
+
+    <section id="aliasing">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=636s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 10:36</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=735s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 12:15 listening demo</a>
+        </div>
+        <h2>Aliasing</h2>
+      </div>
+      <p>Frequencies above \(f_N\) still leave their mark on the samples. They produce an artifact called <dfn>aliasing</dfn>: they are shifted down to lower frequencies. The slide shows a high-frequency wave sampled too slowly. The wave rebuilt from those samples has a much lower frequency than the original, yet it passes through every sample.</p>
+      <p>To make it audible he plays a piece of music in an open-source digital audio workstation, first at its original 44.1 kHz, then resampled to 1 kHz. The Nyquist frequency drops to 500 Hz, everything above 500 Hz is aliased towards lower frequencies, and the music sounds dramatically different.</p>
+
+      <figure id="alias-fig">
+        <div class="controls">
+          <label for="alias-f">Tone frequency \(f\)</label>
+          <input type="range" id="alias-f" min="100" max="12000" step="50" value="7000">
+          <output id="alias-f-out" for="alias-f">7,000 Hz</output>
+          <button class="btn" id="alias-play-in" type="button">Play the tone</button>
+          <button class="btn" id="alias-play-out" type="button">Play what the samples give</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Sampling rate</span><span class="v">8,000 Hz</span></div>
+          <div><span class="k">Nyquist frequency</span><span class="v">4,000 Hz</span></div>
+          <div><span class="k">Rebuilt from the samples</span><span class="v mine" id="alias-fa">–</span></div>
+        </div>
+        <div class="status" id="alias-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="alias-svg" viewBox="0 0 640 424" role="img" aria-label="Top: three milliseconds of a cosine tone, its samples at 8,000 hertz, and the slowest cosine through those samples. Bottom: the rebuilt frequency against the input frequency, a zigzag that rises to 4,000 hertz, falls back to zero at 8,000 hertz and rises again, with the current tone marked."></svg></div>
+        <figcaption><b>Aliasing at a sampling rate of 8,000 Hz</b> (values chosen for these notes). Top: 3 ms of a tone (grey), its samples (dots) and the slowest wave through those samples (blue), which is what a DAC rebuilds. Up to the Nyquist frequency of 4,000 Hz the blue wave is the tone itself. Above it the same dots fit a lower tone, so the frequency folds back: 7,000 Hz becomes 1,000 Hz. Bottom: where every input frequency lands. The second button plays a tone at the rebuilt frequency. Sound starts only when you click and stops after 1.5 s or on a second click.</figcaption>
+      </figure>
+
+      <p class="callout">Not in the video: where an aliased frequency lands. A component at \(f\) gives exactly the same samples as one at \(|f - m\,s_r|\) for any whole number \(m\), and reconstruction picks the copy between 0 and \(f_N\): \(f_{\text{alias}} = |f - s_r \cdot \operatorname{round}(f/s_r)|\). Between \(f_N\) and \(s_r\) that is simply \(s_r - f\). At the 1 kHz rate of his demo, a 700 Hz note comes back at 300 Hz.</p>
+    </section>
+
+    <section id="quantization">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=867s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 14:27</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=966s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 16:06 bit depth</a>
+        </div>
+        <h2>Quantization: making amplitude discrete</h2>
+      </div>
+      <p>Quantization does to the y-axis what sampling did to the x-axis. We fix a discrete set of amplitude values, and at each sample the amplitude is rounded to the closest value available (right half of the figure above). The rounding creates a <dfn>quantization error</dfn>, just as sampling created a sampling error. The higher the quantization resolution, that is the more values on the y-axis, the lower the quantization error.</p>
+      <p>The levels on the slide are labelled with binary numbers, 4 bits from 0000 to 1111. Binary makes sense because the signal will be stored in a digital computer. So the resolution is counted in bits, and this number is the <dfn>bit depth</dfn>. CD audio uses 16 bits, which gives</p>
+      <div class="eq">\[ 2^{16} = 65{,}536 \ \text{possible amplitude values.} \]</div>
+    </section>
+
+    <section id="memory">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=1000s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 16:40</a>
+        <h2>How much memory does one minute take?</h2>
+      </div>
+      <p>The memory needed depends on the sampling rate and the bit depth. With the CD values, 44,100 Hz and 16 bits, one minute of sound takes</p>
+      <div class="eq">\[ \Big( \big( (16 \cdot 44{,}100) \,/\, 1{,}048{,}576 \big) \,/\, 8 \Big) \cdot 60 \approx 5.05 \text{ MB} \]</div>
+      <ol class="algo">
+        <li class="algo-title">Reading the formula from the inside out</li>
+        <li>Bit depth times sampling rate: \(16 \cdot 44{,}100 = 705{,}600\) bits per second.</li>
+        <li>Divide by \(1{,}048{,}576\) to get megabits per second: about 0.673.</li>
+        <li>Divide by 8 to get megabytes per second: about 0.0841.</li>
+        <li>Multiply by 60 seconds: about 5.05 MB for one minute.</li>
+      </ol>
+      <p>That is a lot of memory for one minute of sound, which is why uncompressed WAV files are large and why lossy formats such as MP3 exist to shrink audio.</p>
+      <p class="callout">Not in the video: \(1{,}048{,}576 = 2^{20}\), so these are binary megabytes (MiB); in decimal megabytes the same minute is 5.29 MB. The formula counts one channel. CD audio is stereo, so a real CD minute takes twice as much, about 10.1 MiB.</p>
+    </section>
+
+    <section id="dynamic-range">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=1133s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 18:53</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=1193s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 19:53 SQNR</a>
+        </div>
+        <h2>Dynamic range and SQNR</h2>
+      </div>
+      <p>The <dfn>dynamic range</dfn> is the difference between the largest and the smallest signal a system can record. Think of it as the range of loudness a digital sound can span. The higher the resolution (the more bits), the higher the dynamic range.</p>
+      <p>Connected to it is the <dfn>signal-to-quantization-noise ratio</dfn> (SQNR): the relationship between the maximum signal strength and the quantization error. It correlates with the dynamic range and is measured in decibels. With \(Q\) the bit depth, a simple approximation is</p>
+      <div class="result">
+        <span class="lbl">SQNR from the bit depth</span>
+        \[ \text{SQNR} \approx 6.02 \cdot Q \ \text{dB} \qquad\qquad \text{SQNR}(16) \approx 96 \text{ dB} \]
+        <p>Quantizing an analog signal at 16 bits gives a dynamic range of about 96 dB.</p>
+      </div>
+      <p class="callout">Not in the video: where 6.02 comes from. Each extra bit doubles the number of levels, which halves the step size and so the largest rounding error. Halving an amplitude is a change of \(20\log_{10}2 \approx 6.02\) dB. For a full-scale sine wave the exact figure is \(6.02\,Q + 1.76\) dB, about 98 dB at 16 bits.</p>
+    </section>
+
+    <section id="record-play">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=1280s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 21:20</a>
+        <h2>Recording and playing back sound</h2>
+      </div>
+      <p><b>Recording.</b> A sound wave hits a microphone and makes its diaphragm oscillate. The oscillation creates an analog electrical signal, which goes into a sound card acting as the ADC. The sound card samples and quantizes, and it also applies <dfn>anti-aliasing</dfn> filtering: usually a low-pass filter that cuts all frequencies above the Nyquist frequency, so nothing is left to alias. Out comes a digital signal that the computer stores.</p>
+      <p><b>Playback</b> runs the chain backwards. The sound card performs <dfn>digital-to-analog conversion</dfn> (DAC) and sends an electrical signal to the speakers. Their membranes turn it into a mechanical wave, the sound that reaches our ears.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 700 206" role="img" aria-label="Recording: sound wave, then microphone, then an analog electrical signal into the sound card acting as ADC, which low-pass filters, samples and quantizes, then a digital signal stored on the computer. Playback: computer, then the sound card acting as DAC, then an analog electrical signal to the speakers, then sound to the ear.">
+            <defs><marker id="asp02-rec-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <text class="d-row" x="20" y="16">Recording</text>
+            <rect class="d-box" x="20" y="26" width="92" height="58" rx="8"/>
+            <path class="d-ln-acc" d="M34 46 q 8 -12 16 0 t 16 0 t 16 0 t 16 0"/>
+            <text class="d-s" x="66" y="72" text-anchor="middle">sound wave</text>
+            <line class="d-ln" x1="113" y1="55" x2="174" y2="55" marker-end="url(#asp02-rec-ah)"/>
+            <rect class="d-box" x="176" y="26" width="110" height="58" rx="8"/>
+            <text class="d-t" x="231" y="50" text-anchor="middle">microphone</text>
+            <text class="d-s" x="231" y="68" text-anchor="middle">diaphragm moves</text>
+            <text class="d-s" x="318" y="36" text-anchor="middle">analog</text>
+            <text class="d-s" x="318" y="48" text-anchor="middle">electrical</text>
+            <line class="d-ln" x1="287" y1="55" x2="348" y2="55" marker-end="url(#asp02-rec-ah)"/>
+            <rect class="d-box-acc" x="350" y="26" width="170" height="58" rx="8"/>
+            <text class="d-t" x="435" y="44" text-anchor="middle">sound card as ADC</text>
+            <text class="d-s" x="435" y="61" text-anchor="middle">anti-aliasing low-pass</text>
+            <text class="d-s" x="435" y="76" text-anchor="middle">sampling + quantization</text>
+            <text class="d-s" x="552" y="36" text-anchor="middle">digital</text>
+            <text class="d-s" x="552" y="48" text-anchor="middle">signal</text>
+            <line class="d-ln" x1="521" y1="55" x2="582" y2="55" marker-end="url(#asp02-rec-ah)"/>
+            <rect class="d-box" x="584" y="26" width="100" height="58" rx="8"/>
+            <text class="d-t" x="634" y="50" text-anchor="middle">computer</text>
+            <text class="d-s" x="634" y="68" text-anchor="middle">stores samples</text>
+
+            <line class="d-rule" x1="20" y1="104" x2="684" y2="104" style="stroke-dasharray: 2 4"/>
+
+            <text class="d-row" x="20" y="128">Playback</text>
+            <rect class="d-box" x="20" y="138" width="100" height="58" rx="8"/>
+            <text class="d-t" x="70" y="162" text-anchor="middle">computer</text>
+            <text class="d-s" x="70" y="180" text-anchor="middle">digital signal</text>
+            <line class="d-ln" x1="121" y1="167" x2="182" y2="167" marker-end="url(#asp02-rec-ah)"/>
+            <rect class="d-box-acc" x="184" y="138" width="170" height="58" rx="8"/>
+            <text class="d-t" x="269" y="162" text-anchor="middle">sound card as DAC</text>
+            <text class="d-s" x="269" y="180" text-anchor="middle">digital to analog</text>
+            <text class="d-s" x="386" y="148" text-anchor="middle">analog</text>
+            <text class="d-s" x="386" y="160" text-anchor="middle">electrical</text>
+            <line class="d-ln" x1="355" y1="167" x2="416" y2="167" marker-end="url(#asp02-rec-ah)"/>
+            <rect class="d-box" x="418" y="138" width="128" height="58" rx="8"/>
+            <text class="d-t" x="482" y="162" text-anchor="middle">speakers</text>
+            <text class="d-s" x="482" y="180" text-anchor="middle">membranes move air</text>
+            <line class="d-ln" x1="547" y1="167" x2="598" y2="167" marker-end="url(#asp02-rec-ah)"/>
+            <rect class="d-box" x="600" y="138" width="84" height="58" rx="8"/>
+            <path class="d-ln-acc" d="M610 158 q 8 -12 16 0 t 16 0 t 16 0 t 16 0"/>
+            <text class="d-s" x="642" y="184" text-anchor="middle">sound to ear</text>
+          </svg>
+        </div>
+        <figcaption><b>From air to numbers and back.</b> The sound card is the ADC on the way in and the DAC on the way out. The anti-aliasing low-pass filter removes frequencies above \(f_N\) before they can be sampled.</figcaption>
+      </figure>
+      <p>With sound (<a href="asp-01.html">Part 1</a>) and digital audio signals in place, the next step is the audio features that ML and deep learning models are trained on.</p>
+    </section>
+
+    <!-- ============ V5 ============ -->
+    <section id="why-features">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=30s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 0:30</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=62s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 1:02 five strategies</a>
+        </div>
+        <h2>Why audio features?</h2>
+      </div>
+      <p><dfn>Audio features</dfn> are descriptions of sound. Different features capture different aspects of sound, and that is what makes them useful. We pick the features that matter for a task and pass them to a machine learning system, which hopefully learns patterns from them and solves the task. Features are how we build intelligent audio systems.</p>
+      <p>This video is mainly about ways to categorize the many audio features. He lists five strategies. He wants them general enough to deal with any sound, but two of them (level of abstraction and music aspect) are mostly about music.</p>
+      <ul class="kinds">
+        <li><b>Level of abstraction</b>: how close the feature is to the machine or to human perception.</li>
+        <li><b>Temporal scope</b>: how long a stretch of audio the feature describes.</li>
+        <li><b>Music aspect</b>: which part of music it tells us about.</li>
+        <li><b>Signal domain</b>: time, frequency, or both.</li>
+        <li><b>Machine learning approach</b>: traditional ML or deep learning.</li>
+      </ul>
+    </section>
+
+    <section id="abstraction">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=125s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 2:05</a>
+        <h2>Level of abstraction</h2>
+      </div>
+      <p>This strategy covers music more than sound in general. The three levels and the slide's picture come from the book <i>Music Similarity and Retrieval: An Introduction to Audio- and Web-based Strategies</i> (Knees and Schedl, 2016), which he recommends for music information retrieval.</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Level</th><th>What it means</th><th>Examples on the slide</th></tr></thead>
+          <tbody>
+            <tr><td style="white-space: nowrap"><b>Low-level</b></td><td>Statistical features extracted directly from the audio. They make sense to the machine; people not trained in audio processing can't really interpret them.</td><td>amplitude envelope, energy, spectral centroid, spectral flux, zero-crossing rate</td></tr>
+            <tr><td style="white-space: nowrap"><b>Mid-level</b></td><td>Start to make sense perceptually; related to pitch and beat.</td><td>note onsets (when a note starts), fluctuation patterns, MFCCs</td></tr>
+            <tr><td style="white-space: nowrap"><b>High-level</b></td><td>Abstract features that map to musical constructs we understand and perceive when listening.</td><td>instrumentation, key, chords, melody, rhythm, tempo, lyrics, genre, mood</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The higher the level, the more abstract the feature.</p>
+    </section>
+
+    <section id="temporal-scope">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=265s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 4:25</a>
+        <h2>Temporal scope</h2>
+      </div>
+      <p>This strategy applies to any sound, music or not. It sorts features by the length of audio they describe.</p>
+      <ul class="kinds">
+        <li><b>Instantaneous</b>: a very short chunk of signal, around 50 ms on the slide (he says roughly 20 to 100 ms). There is no point going far below that, because about 10 ms is the finest time resolution human hearing can appreciate.</li>
+        <li><b>Segment-level</b>: seconds, anywhere from about 2 to 20 s. In music this could describe a bar or a musical phrase. Such features tend to aggregate instantaneous information over the longer stretch.</li>
+        <li><b>Global</b>: the whole sound. Results from instantaneous or segment-level features are aggregated, with an average or a more sophisticated method, into a single number or feature vector that describes the whole signal.</li>
+      </ul>
+    </section>
+
+    <section id="music-aspect">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=430s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 7:10</a>
+        <h2>Music aspect</h2>
+      </div>
+      <p>This one is for music only. Features are grouped by the musical aspect they give us a glimpse of: beat, timbre, pitch, harmony and so on. A feature can touch more than one aspect. Note onsets relate to the beat and a little to melody; the key relates to harmony and, to some extent, pitch. Timbre is covered in <a href="asp-01.html">Part 1</a>.</p>
+    </section>
+
+    <section id="signal-domain">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=505s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 8:25</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=618s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 10:18 frequency domain</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=786s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 13:06 time-frequency</a>
+        </div>
+        <h2>Signal domain</h2>
+      </div>
+      <p>This is the most important categorization, and it works for every kind of audio. It is the one the rest of the series follows.</p>
+
+      <h3>Time domain</h3>
+      <p><dfn>Time-domain features</dfn> are extracted from the waveform, the raw audio, where the x-axis is time and the y-axis is amplitude. The waveform shows every event in the sound as it happens. Examples are the amplitude envelope, root-mean-square energy and the zero-crossing rate, all covered in <a href="asp-03.html">Part 3</a>.</p>
+
+      <h3>Frequency domain</h3>
+      <p>Sound is characterized by frequency, and the waveform gives us none of that directly. <dfn>Frequency-domain features</dfn> focus on the frequency components of sound. To get to the frequency domain we apply the <b>Fourier transform</b> to the waveform and obtain a <dfn>spectrum</dfn>: frequency on the x-axis, magnitude on the y-axis. It is a picture of which frequency components the sound contains and how strong each one is. His example has one very tall peak at around 250 Hz. Examples of features are the band energy ratio, spectral centroid, spectral flux and spectral spread (<a href="asp-09.html">Part 9</a>). The Fourier transform itself fills <a href="asp-04.html">Part 4</a> and <a href="asp-05.html">Part 5</a>.</p>
+      <p>The two views are complementary. The waveform tells us about time but not frequency; the spectrum tells us about frequency but not time.</p>
+
+      <h3>Time-frequency representations</h3>
+      <p><dfn>Time-frequency features</dfn> give both at once. Examples are the spectrogram, the mel spectrogram and the constant-Q transform. The best known, the <dfn>spectrogram</dfn>, comes from applying the <b>short-time Fourier transform</b> (STFT) to the waveform. Time runs along the x-axis and frequency up the y-axis. The colour shows how much each frequency band contributes at each moment: the brighter, the more. In his example a band at 256 Hz, which he takes to be middle C, is strong throughout, matching the tall peak in the spectrum. Spectrograms are <a href="asp-06.html">Part 6</a> and mel spectrograms <a href="asp-07.html">Part 7</a>.</p>
+      <p class="note">Not in the video: in standard tuning (A = 440 Hz) middle C is 261.6 Hz; 256 Hz is close to it.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 720 320" role="img" aria-label="Three views of the same synthetic note. Time domain: a waveform whose envelope rises and decays. Frequency domain: a spectrum with a tall peak at 256 hertz and smaller peaks at its multiples. Time-frequency: a spectrogram with bright horizontal bands at those frequencies that fade over time. Below each, example features from that domain.">
+          <defs><marker id="asp02-dom-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <text class="d-h" x="20" y="22">Time domain</text>
+          <text class="d-s" x="20" y="40">waveform: amplitude against time</text>
+          <rect class="d-plot" x="30" y="56" width="190" height="116"/>
+          <polyline class="d-ln-acc" style="stroke-width:0.8" points="30,114 30.5,114.7 31,115.6 31.5,102.2 32,113 32.5,94.7 33,124.8 33.5,107.3 34,142.3 34.5,145.1 35,135.7 35.5,128.4 36,97.5 36.5,114.7 37,101.6 37.5,152.1 38,107.2 38.5,106.5 39,139.1 39.5,98 40,90.7 40.5,138.5 41,102.3 41.5,98.4 42,146.5 42.5,131.7 43,74.9 43.5,145.5 44,72.2 44.5,95.2 45,118.5 45.5,105.6 46,81.2 46.5,94.3 47,92.6 47.5,153.8 48,129.2 48.5,103.4 49.1,155.2 49.6,91.5 50.1,141.6 50.6,153.8 51.1,125.7 51.6,108.1 52.1,135.8 52.6,84.1 53.1,107.4 53.6,105 54.1,130.3 54.6,146 55.1,76.4 55.6,112.8 56.1,81 56.6,90.3 57.1,122.7 57.6,93.2 58.1,92.4 58.6,77.9 59.1,129.2 59.6,116.9 60.1,144.4 60.6,134.2 61.1,89.9 61.6,137.2 62.1,91.8 62.6,146.8 63.1,149.4 63.6,115.7 64.1,133.1 64.6,121.9 65.1,96.9 65.6,110.6 66.1,78.9 66.6,134.2 67.1,99.2 67.6,115.5 68.1,96.5 68.6,104.1 69.1,148.3 69.6,141.7 70.1,118.3 70.6,83 71.1,94.4 71.6,132 72.1,99.5 72.6,109.6 73.1,116.1 73.6,96.8 74.1,101.1 74.6,118.9 75.1,122.9 75.6,130.8 76.1,144.4 76.6,99 77.1,112.6 77.6,118.1 78.1,94.9 78.6,85.2 79.1,144.4 79.6,111.4 80.1,87.7 80.6,113.4 81.1,109.1 81.6,101.9 82.1,131.5 82.6,89.8 83.1,128.5 83.6,127.3 84.1,116.8 84.6,101.7 85.1,94.2 85.6,85.6 86.1,86.6 86.6,118.3 87.2,143.3 87.7,95.6 88.2,117 88.7,104.2 89.2,106.5 89.7,134.2 90.2,131 90.7,135.4 91.2,95.3 91.7,114.5 92.2,122 92.7,95.1 93.2,108.9 93.7,108.2 94.2,110 94.7,101.7 95.2,87.7 95.7,96.9 96.2,133.3 96.7,127.1 97.2,123.4 97.7,133.8 98.2,87.4 98.7,91 99.2,117.2 99.7,118.3 100.2,117.9 100.7,93.1 101.2,106.2 101.7,124.3 102.2,93.2 102.7,105.4 103.2,111.1 103.7,129.4 104.2,122.5 104.7,123.2 105.2,87.2 105.7,131.3 106.2,104.3 106.7,129.9 107.2,139.4 107.7,106 108.2,101.5 108.7,102.2 109.2,110.5 109.7,92.9 110.2,107.3 110.7,124.7 111.2,127.2 111.7,100.5 112.2,119 112.7,122.5 113.2,133.4 113.7,114.1 114.2,109.1 114.7,119.7 115.2,87.8 115.7,109.6 116.2,110.2 116.7,98.9 117.2,90.3 117.7,111.7 118.2,115.9 118.7,134.5 119.2,100.4 119.7,115.1 120.2,136.6 120.7,121.4 121.2,95.4 121.7,108.2 122.2,116.6 122.7,90.1 123.2,122.5 123.7,117.4 124.2,122.9 124.7,106.8 125.3,92.7 125.8,106.2 126.3,130.2 126.8,95.5 127.3,116.3 127.8,124.5 128.3,99.6 128.8,95.8 129.3,126.2 129.8,130.9 130.3,90.7 130.8,103.7 131.3,117.2 131.8,119.2 132.3,129.9 132.8,108.5 133.3,134.5 133.8,102.7 134.3,134.5 134.8,124.5 135.3,111.7 135.8,106.5 136.3,122 136.8,116.7 137.3,122.9 137.8,121.6 138.3,124.1 138.8,137.8 139.3,133.4 139.8,123.6 140.3,134.3 140.8,97.5 141.3,106.4 141.8,101.5 142.3,124.3 142.8,104.5 143.3,117.6 143.8,96.9 144.3,95.3 144.8,112.1 145.3,103.5 145.8,113.6 146.3,125.8 146.8,129.7 147.3,108 147.8,94.3 148.3,107.2 148.8,134.4 149.3,116.6 149.8,109 150.3,102.3 150.8,96.2 151.3,103.7 151.8,110.7 152.3,99.4 152.8,122.8 153.3,134.4 153.8,107.7 154.3,102.9 154.8,119.4 155.3,131 155.8,125.5 156.3,107 156.8,117.4 157.3,92.2 157.8,116.3 158.3,118 158.8,130.6 159.3,94.7 159.8,112.8 160.3,119 160.8,91.7 161.3,106.5 161.8,123.3 162.3,117.1 162.8,106.1 163.4,125.5 163.9,107.5 164.4,106.4 164.9,98.7 165.4,124.7 165.9,92.9 166.4,115.5 166.9,103.6 167.4,134.3 167.9,131.9 168.4,124.6 168.9,124 169.4,98.2 169.9,111.5 170.4,103.4 170.9,109.7 171.4,96.5 171.9,106.8 172.4,94.1 172.9,123.6 173.4,109 173.9,109.4 174.4,97.5 174.9,133.4 175.4,102.2 175.9,127.6 176.4,127.8 176.9,127.9 177.4,123.3 177.9,117.2 178.4,112.8 178.9,93.3 179.4,108.9 179.9,102.5 180.4,119.6 180.9,101.8 181.4,98.9 181.9,130.6 182.4,102.8 182.9,114.2 183.4,114.2 183.9,117.9 184.4,102 184.9,123.3 185.4,103.5 185.9,105.8 186.4,112 186.9,118.1 187.4,102.3 187.9,104.2 188.4,98.7 188.9,109.7 189.4,117.4 189.9,124.1 190.4,124.4 190.9,100.4 191.4,119.7 191.9,103.4 192.4,116.1 192.9,117 193.4,107.9 193.9,113.5 194.4,119.6 194.9,113.6 195.4,119.2 195.9,106.4 196.4,120.8 196.9,107.9 197.4,113.8 197.9,117 198.4,119 198.9,116.3 199.4,110.2 199.9,116.1 200.4,114.3 200.9,112.8 201.5,112.5 202,116.9 202.5,111 203,112.1 203.5,111.4 204,117.5 204.5,116.7 205,112.7 205.5,112.1 206,114.7 206.5,114.6 207,114.9 207.5,113.3 208,114.2 208.5,114.1 209,114 209.5,114 210,114 210.5,114 211,114 211.5,114 212,114 212.5,114 213,114 213.5,114 214,114 214.5,114 215,114 215.5,114 216,114 216.5,114 217,114 217.5,114 218,114 218.5,114 219,114 219.5,114 220,114"/>
+          <text class="d-al" x="220" y="186" text-anchor="end">time →</text>
+          <text class="d-h" x="280" y="22">Frequency domain</text>
+          <text class="d-s" x="280" y="40">spectrum: magnitude against frequency</text>
+          <line class="d-rule" x1="290" y1="172" x2="470" y2="172"/><line class="d-rule" x1="290" y1="172" x2="290" y2="56"/>
+          <polyline class="d-ln" style="stroke-width:0.8" points="290,170.7 291.5,171.9 293,169.9 294.5,170.5 296,171.7 297.5,169.5 299,169.4 300.5,169.6 302,171.8 303.5,171.5 305,169.3 306.5,170.2 308,170.5 309.5,169.9 311,170.7 312.5,171.8 314,171.6 315.5,171.8 317,170.8 318.5,170.5 320,169.1 321.5,171.8 323,171.1 324.5,171.3 326,171.6 327.5,171.4 329,171.3 330.5,172 332,169.6 333.5,170.4 335,170.6 336.5,170.2 338,171.1 339.5,171.2 341,170.2 342.5,171.2 344,169.9 345.5,170.7 347,170.1 348.5,170.2 350,170.8 351.5,171.7 353,171.1 354.5,170.3 356,172 357.5,169.2 359,171.6 360.5,169.3 362,170.5 363.5,169.6 365,171 366.5,170.9 368,171.2 369.5,170 371,169.5 372.5,170.8 374,170.8 375.5,170.3 377,171.1 378.5,169.7 380,170.9 381.5,170.8 383,171 384.5,170.6 386,170.1 387.5,170.4 389,169.6 390.5,170.5 392,170.4 393.5,170.4 395,170.9 396.5,170.6 398,170.2 399.5,170.2 401,170.9 402.5,170.6 404,171.8 405.5,171.6 407,171.9 408.5,170.8 410,171.1 411.5,170.7 413,171.3 414.5,171.1 416,170.1 417.5,171.8 419,170.6 420.5,169.6 422,170 423.5,170.4 425,170.2 426.5,171 428,169.6 429.5,170.4 431,169 432.5,171.1 434,172 435.5,169.6 437,171.6 438.5,171.9 440,170.8 441.5,172 443,169.5 444.5,170.6 446,171.7 447.5,170 449,170.9 450.5,171.7 452,171.4 453.5,171.7 455,171.2 456.5,169.6 458,169.6 459.5,171.5 461,170.5 462.5,169.1 464,170.5 465.5,169.5 467,170.2 468.5,170.4 470,171.3"/>
+          <line class="d-ln-acc" style="stroke-width:2.2" x1="313" y1="172" x2="313" y2="64"/>
+          <line class="d-ln-acc" style="stroke-width:2.2" x1="336.1" y1="172" x2="336.1" y2="134.2"/>
+          <line class="d-ln-acc" style="stroke-width:2.2" x1="359.1" y1="172" x2="359.1" y2="112.6"/>
+          <line class="d-ln-acc" style="stroke-width:2.2" x1="382.2" y1="172" x2="382.2" y2="150.4"/>
+          <line class="d-ln-acc" style="stroke-width:2.2" x1="405.2" y1="172" x2="405.2" y2="158"/>
+          <line class="d-ln-acc" style="stroke-width:2.2" x1="428.2" y1="172" x2="428.2" y2="163.4"/>
+          <line class="d-ln-acc" style="stroke-width:2.2" x1="451.3" y1="172" x2="451.3" y2="166.6"/>
+          <text class="d-s" x="319" y="74">256 Hz</text>
+          <text class="d-al" x="290" y="186" text-anchor="middle">0</text>
+          <text class="d-al" x="380" y="186" text-anchor="middle">1000</text>
+          <text class="d-al" x="470" y="186" text-anchor="end">2000 Hz</text>
+          <text class="d-h" x="530" y="22">Time-frequency</text>
+          <text class="d-s" x="530" y="40">spectrogram: both at once</text>
+          <rect class="d-plot" x="548" y="56" width="152" height="116"/>
+          <rect x="548" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.37"/>
+          <rect x="548" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.42"/>
+          <rect x="548" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="548" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.28"/>
+          <rect x="548" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="548" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.34"/>
+          <rect x="548" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="548" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="554.1" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.45"/>
+          <rect x="554.1" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.56"/>
+          <rect x="554.1" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="554.1" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.33"/>
+          <rect x="554.1" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.27"/>
+          <rect x="554.1" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.45"/>
+          <rect x="554.1" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.28"/>
+          <rect x="554.1" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="554.1" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="560.2" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.44"/>
+          <rect x="560.2" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.53"/>
+          <rect x="560.2" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="560.2" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.31"/>
+          <rect x="560.2" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="560.2" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.43"/>
+          <rect x="560.2" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.27"/>
+          <rect x="560.2" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="560.2" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="566.2" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.42"/>
+          <rect x="566.2" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.51"/>
+          <rect x="566.2" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="566.2" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.30"/>
+          <rect x="566.2" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="566.2" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.42"/>
+          <rect x="566.2" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.27"/>
+          <rect x="566.2" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="566.2" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="572.3" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.41"/>
+          <rect x="572.3" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.50"/>
+          <rect x="572.3" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="572.3" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.30"/>
+          <rect x="572.3" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="572.3" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.39"/>
+          <rect x="572.3" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.27"/>
+          <rect x="572.3" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="572.3" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="578.4" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.40"/>
+          <rect x="578.4" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.46"/>
+          <rect x="578.4" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="578.4" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.29"/>
+          <rect x="578.4" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="578.4" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.38"/>
+          <rect x="578.4" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="578.4" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="578.4" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="584.5" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.38"/>
+          <rect x="584.5" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.46"/>
+          <rect x="584.5" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="584.5" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.27"/>
+          <rect x="584.5" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="584.5" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.37"/>
+          <rect x="584.5" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="584.5" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="590.6" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.38"/>
+          <rect x="590.6" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.45"/>
+          <rect x="590.6" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="590.6" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.27"/>
+          <rect x="590.6" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="590.6" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.36"/>
+          <rect x="590.6" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="590.6" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="590.6" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="596.6" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.36"/>
+          <rect x="596.6" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.43"/>
+          <rect x="596.6" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="596.6" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.28"/>
+          <rect x="596.6" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="596.6" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.36"/>
+          <rect x="596.6" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="596.6" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="596.6" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="602.7" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.35"/>
+          <rect x="602.7" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.43"/>
+          <rect x="602.7" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="602.7" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="602.7" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="602.7" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.34"/>
+          <rect x="602.7" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="602.7" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.20"/>
+          <rect x="608.8" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.35"/>
+          <rect x="608.8" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.40"/>
+          <rect x="608.8" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="608.8" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="608.8" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="608.8" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.34"/>
+          <rect x="608.8" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="608.8" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="614.9" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.35"/>
+          <rect x="614.9" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.40"/>
+          <rect x="614.9" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="614.9" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="614.9" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="614.9" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.32"/>
+          <rect x="614.9" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="614.9" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="621" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.34"/>
+          <rect x="621" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.38"/>
+          <rect x="621" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="621" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="621" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="621" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.31"/>
+          <rect x="621" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="621" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="621" y="77.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.20"/>
+          <rect x="627" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.33"/>
+          <rect x="627" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.39"/>
+          <rect x="627" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="627" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="627" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.31"/>
+          <rect x="627" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="633.1" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.32"/>
+          <rect x="633.1" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.38"/>
+          <rect x="633.1" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.20"/>
+          <rect x="633.1" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="633.1" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="633.1" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.31"/>
+          <rect x="633.1" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="633.1" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="639.2" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.32"/>
+          <rect x="639.2" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.38"/>
+          <rect x="639.2" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="639.2" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="639.2" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.30"/>
+          <rect x="639.2" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="639.2" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="645.3" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.32"/>
+          <rect x="645.3" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.36"/>
+          <rect x="645.3" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.20"/>
+          <rect x="645.3" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="645.3" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="645.3" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.30"/>
+          <rect x="645.3" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="645.3" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="651.4" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.32"/>
+          <rect x="651.4" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.35"/>
+          <rect x="651.4" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.20"/>
+          <rect x="651.4" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="651.4" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="651.4" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.29"/>
+          <rect x="651.4" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="651.4" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.20"/>
+          <rect x="657.4" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.30"/>
+          <rect x="657.4" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.35"/>
+          <rect x="657.4" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="657.4" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.25"/>
+          <rect x="657.4" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="657.4" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.31"/>
+          <rect x="657.4" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="663.5" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.31"/>
+          <rect x="663.5" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.36"/>
+          <rect x="663.5" y="143" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="663.5" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="663.5" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="663.5" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.29"/>
+          <rect x="663.5" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="663.5" y="92.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="669.6" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.27"/>
+          <rect x="669.6" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.33"/>
+          <rect x="669.6" y="135.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="669.6" y="128.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <rect x="669.6" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.28"/>
+          <rect x="669.6" y="106.8" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.20"/>
+          <rect x="675.7" y="157.5" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.24"/>
+          <rect x="675.7" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.26"/>
+          <rect x="675.7" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.23"/>
+          <rect x="681.8" y="150.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.22"/>
+          <rect x="681.8" y="121.2" width="6.4" height="7.5" style="fill: var(--accent)" fill-opacity="0.21"/>
+          <text class="d-al" x="700" y="186" text-anchor="end">time →</text>
+          <text class="d-al" x="544" y="64" text-anchor="end">2000</text>
+          <text class="d-al" x="544" y="172" text-anchor="end">0 Hz</text>
+          <path class="d-ln" d="M226 100 L282 100" marker-end="url(#asp02-dom-ah)"/>
+          <text class="d-s" x="254" y="92" text-anchor="middle">FT</text>
+          <path class="d-ln" d="M125 190 C 160 222, 470 222, 512 196 L 540 176" marker-end="url(#asp02-dom-ah)"/>
+          <text class="d-s" x="380" y="232" text-anchor="middle">STFT: an FT on each short frame</text>
+          <line class="d-rule" x1="20" y1="244" x2="700" y2="244" style="stroke-dasharray: 2 4"/>
+          <text class="d-row" x="20" y="262">Example features</text>
+          <text class="d-s" x="20" y="280">amplitude envelope</text>
+          <text class="d-s" x="20" y="296">RMS energy</text>
+          <text class="d-s" x="20" y="312">zero-crossing rate</text>
+          <text class="d-s" x="280" y="280">band energy ratio</text>
+          <text class="d-s" x="280" y="296">spectral centroid</text>
+          <text class="d-s" x="280" y="312">spectral flux</text>
+          <text class="d-s" x="530" y="280">spectrogram</text>
+          <text class="d-s" x="530" y="296">mel spectrogram</text>
+          <text class="d-s" x="530" y="312">constant-Q transform</text>
+          </svg>
+        </div>
+        <figcaption><b>One note, three domains</b> (synthetic, generated for these notes; the slides use a real recording). The waveform shows amplitude over time. The Fourier transform of the whole waveform gives the spectrum: a peak at 256 Hz and smaller peaks at its multiples. The STFT applies a Fourier transform frame by frame, so the spectrogram keeps both axes and shows the same bands fading as the note decays.</figcaption>
+      </figure>
+    </section>
+
+    <section id="ml-approach">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=955s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 15:55</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=1065s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 17:45 deep learning</a>
+        </div>
+        <h2>Traditional machine learning vs deep learning</h2>
+      </div>
+      <p>The last strategy sorts features by the kind of model that will use them.</p>
+      <p>With <b>traditional machine learning</b> (support vector machines, logistic regression, linear regression and so on) we look over the available time-domain and frequency-domain features and hand-pick the ones we believe will work best for the problem. His example is sound classification: is an audio file a car engine, an airplane or a gunshot? We might choose the amplitude envelope, the zero-crossing rate and spectral flux, extract those three from every training file and train a support vector machine on them. At inference time we extract the same three features from a new file, feed them in, and get a label such as “car engine”.</p>
+      <p><b>Deep learning</b> works with unstructured data. In image processing the whole image goes into the network as a grid of pixels, with no handcrafted image features. Audio works the same way: we pass the raw audio in its time-domain form, or spectrogram-like representations such as spectrograms, mel spectrograms and constant-Q transforms. MFCCs are possible too, though he notes that few recent papers feed MFCCs to deep networks. The network takes, say, the whole spectrogram and returns the prediction.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 700 250" role="img" aria-label="Traditional ML: audio files, then three hand-picked features (amplitude envelope, zero-crossing rate, spectral flux), then a traditional ML algorithm such as an SVM, then the label car engine. Deep learning: audio files, then a spectrogram, mel spectrogram, constant-Q transform or raw audio, then a neural network that learns its own features, then the label car engine.">
+            <defs><marker id="asp02-ml-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <text class="d-row" x="20" y="16">Traditional ML</text>
+            <rect class="d-box" x="20" y="28" width="96" height="70" rx="8"/>
+            <text class="d-t" x="68" y="67" text-anchor="middle">audio files</text>
+            <line class="d-ln" x1="117" y1="63" x2="158" y2="63" marker-end="url(#asp02-ml-ah)"/>
+            <rect class="d-box-acc" x="160" y="28" width="178" height="70" rx="8"/>
+            <text class="d-t" x="249" y="46" text-anchor="middle">hand-picked features</text>
+            <text class="d-s" x="249" y="63" text-anchor="middle">amplitude envelope</text>
+            <text class="d-s" x="249" y="77" text-anchor="middle">zero-crossing rate</text>
+            <text class="d-s" x="249" y="91" text-anchor="middle">spectral flux</text>
+            <line class="d-ln" x1="339" y1="63" x2="378" y2="63" marker-end="url(#asp02-ml-ah)"/>
+            <rect class="d-box" x="380" y="28" width="150" height="70" rx="8"/>
+            <text class="d-t" x="455" y="59" text-anchor="middle">traditional ML</text>
+            <text class="d-s" x="455" y="77" text-anchor="middle">e.g. an SVM</text>
+            <line class="d-ln" x1="531" y1="63" x2="570" y2="63" marker-end="url(#asp02-ml-ah)"/>
+            <text class="d-t" x="576" y="67">“car engine”</text>
+            <text class="d-s" x="249" y="114" text-anchor="middle">chosen by a person: feature engineering</text>
+
+            <line class="d-rule" x1="20" y1="126" x2="684" y2="126" style="stroke-dasharray: 2 4"/>
+
+            <text class="d-row" x="20" y="146">Deep learning</text>
+            <rect class="d-box" x="20" y="156" width="96" height="70" rx="8"/>
+            <text class="d-t" x="68" y="195" text-anchor="middle">audio files</text>
+            <line class="d-ln" x1="117" y1="191" x2="158" y2="191" marker-end="url(#asp02-ml-ah)"/>
+            <rect class="d-box" x="160" y="156" width="178" height="70" rx="8"/>
+            <text class="d-t" x="249" y="174" text-anchor="middle">unstructured input</text>
+            <text class="d-s" x="249" y="191" text-anchor="middle">spectrogram</text>
+            <text class="d-s" x="249" y="205" text-anchor="middle">mel spectrogram, CQT</text>
+            <text class="d-s" x="249" y="219" text-anchor="middle">or the raw audio</text>
+            <line class="d-ln" x1="339" y1="191" x2="378" y2="191" marker-end="url(#asp02-ml-ah)"/>
+            <rect class="d-box-acc" x="380" y="156" width="150" height="70" rx="8"/>
+            <text class="d-t" x="455" y="187" text-anchor="middle">neural network</text>
+            <text class="d-s" x="455" y="205" text-anchor="middle">learns its own features</text>
+            <line class="d-ln" x1="531" y1="191" x2="570" y2="191" marker-end="url(#asp02-ml-ah)"/>
+            <text class="d-t" x="576" y="195">“car engine”</text>
+            <text class="d-s" x="455" y="242" text-anchor="middle">automatic feature extraction</text>
+          </svg>
+        </div>
+        <figcaption><b>Where the features come from.</b> The same sound-classification task both ways. The highlighted box is where the features are decided: by a person in traditional ML, inside the network in deep learning.</figcaption>
+      </figure>
+    </section>
+
+    <section id="audio-systems">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=1155s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 19:15</a>
+        <h2>Three kinds of intelligent audio systems</h2>
+      </div>
+      <p>He closes with a short history of how intelligent audio systems have been built.</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Approach</th><th>How features are handled</th><th>Kind of system</th></tr></thead>
+          <tbody>
+            <tr><td><b>DSP</b>, before ML</td><td>Audio DSP techniques and whatever features we want, combined with hand-written rules, for example to classify sounds, find note onsets or recognize the beat of a piece.</td><td>Rule-based systems</td></tr>
+            <tr><td><b>Traditional ML</b>, once data sets arrived</td><td>We decide which time- and frequency-domain features are worth extracting and experimenting with.</td><td>Feature engineering</td></tr>
+            <tr><td><b>Deep learning</b></td><td>Unstructured spectrograms or even raw audio go in. The promise is that the network extracts the features by itself, with no hand-picking by human engineers.</td><td>Automatic feature extraction</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="rule-of-thumb">The categorization to take away is the signal domain. The series works through time-domain, frequency-domain and time-frequency features in turn.</p>
+    </section>
+
+    <!-- ============ V6 ============ -->
+    <section id="time-pipeline">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=65s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 1:05</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=131s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 2:11 framing</a>
+        </div>
+        <h2>The time-domain pipeline</h2>
+      </div>
+      <p>V5 sorted features into time-domain, frequency-domain and time-frequency features. V6 shows the pipelines that extract the first two, starting with time-domain features.</p>
+      <p>Start from an analog sound, say a violin. To get something a computer can edit and manipulate, pass it through analog-to-digital conversion: sample and quantize it (<a href="#sampling">V4 above</a>) to get a digital signal. The next step is <dfn>framing</dfn>: bundling consecutive samples together into chunks called <dfn>frames</dfn>. On his slide frame 1 holds samples 1 to 128, frame 2 samples 64 to 192, frame 3 samples 128 to 256 and frame 4 samples 192 to 320. The frames overlap. He saves the reason for the end of the video (<a href="#overlap">below</a>).</p>
+      <p class="note">The slide's frames are 128 samples long and start every 64 samples. Strictly, frame 2 would then cover samples 65 to 192.</p>
+    </section>
+
+    <section id="frames">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=175s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 2:55</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=341s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 5:41 frame duration</a>
+        </div>
+        <h2>Why frames, and how big?</h2>
+      </div>
+      <p>A frame is a chunk of audio long enough to be perceivable. A single sample is far too short. At 44.1 kHz one sample lasts the inverse of the sampling rate:</p>
+      <div class="eq">\[ \frac{1}{44{,}100} \ \text{s} \approx 0.0227 \ \text{ms} \]</div>
+      <p>That is far below the time resolution of human hearing, about 10 ms; anything shorter than that we cannot appreciate as an acoustic event. A frame should last long enough to make sense acoustically, so that the features computed on it relate to what we can actually hear.</p>
+      <p>The number of samples in a frame is usually a power of 2. The reason is speed. In the frequency-domain pipeline every frame goes through the <b>fast Fourier transform</b> (FFT), a variant of the Fourier transform, which runs much faster when the number of samples is a power of 2. Typical frame sizes run from 256 to 8,192 samples. With frame size \(K\), a frame lasts the duration of one sample times the number of samples:</p>
+      <div class="eq">\[ d_f = \frac{1}{s_r} \cdot K \qquad\qquad \frac{1}{44{,}100} \cdot 512 \ \text{s} \approx 11.6 \ \text{ms} \]</div>
+      <p>512 samples at 44.1 kHz last 11.6 ms, just above the 10 ms resolution of hearing.</p>
+      <div class="tbl-wrap" style="max-width: 340px">
+        <table class="mini">
+          <thead><tr><th class="num">Frame size \(K\)</th><th class="num">\(d_f\) at 44.1 kHz</th></tr></thead>
+          <tbody>
+            <tr><td class="num">256</td><td class="num">5.8 ms</td></tr>
+            <tr><td class="num">512</td><td class="num">11.6 ms</td></tr>
+            <tr><td class="num">1,024</td><td class="num">23.2 ms</td></tr>
+            <tr><td class="num">2,048</td><td class="num">46.4 ms</td></tr>
+            <tr><td class="num">4,096</td><td class="num">92.9 ms</td></tr>
+            <tr><td class="num">8,192</td><td class="num">185.8 ms</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The table applies his formula across the typical range of frame sizes; the video works out only \(K = 512\).</p>
+    </section>
+
+    <section id="aggregate">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=434s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 7:14</a>
+        <h2>Features per frame, then aggregation</h2>
+      </div>
+      <p>With the signal framed, compute the time-domain features on each frame. To get one descriptor for the whole duration of the sound, <dfn>aggregate</dfn> the per-frame results with statistics such as the mean, the median or the sum, or with something more sophisticated such as a Gaussian mixture model (GMM). The result can be a single feature value, a feature vector or a feature matrix: a snapshot of the whole audio signal.</p>
+      <ol class="algo">
+        <li class="algo-title">Time-domain feature extraction</li>
+        <li>Analog sound through the ADC (sampling and quantization) gives a digital signal.</li>
+        <li><b>Framing</b>: cut the signal into frames of \(K\) samples.</li>
+        <li><b>Feature computation</b> on each frame.</li>
+        <li><b>Aggregation</b> over all frames: mean, median, sum, GMM.</li>
+        <li>Output: a feature value, vector or matrix for the whole sound.</li>
+      </ol>
+    </section>
+
+    <section id="freq-pipeline">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=500s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 8:20</a>
+        <h2>The frequency-domain pipeline</h2>
+      </div>
+      <p>Many steps are the same. The ADC gives the digital signal, and framing gives the frames. Now we want to move from the time domain to the frequency domain, which is the job of the Fourier transform. For now he treats it as a magic wand, a black box; <a href="asp-04.html">Part 4</a> and <a href="asp-05.html">Part 5</a> open it up.</p>
+      <p>A quick reminder of the two views. In the time domain we see amplitude as a function of time, so we see the events of the sound across time. In the frequency domain we see the frequency components (in Hz) on the x-axis and their magnitude on the y-axis: how much each frequency band contributes to the overall sound.</p>
+      <p>The natural next step would be to apply the Fourier transform to each frame straight away. A major issue called spectral leakage gets in the way.</p>
+    </section>
+
+    <section id="leakage">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=673s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 11:13</a>
+        <h2>Spectral leakage</h2>
+      </div>
+      <p><dfn>Spectral leakage</dfn> happens when the signal we take the Fourier transform of is not a whole number of periods long. That is almost always the case: a frame lasts a fixed amount of time, and that time rarely holds an integer number of periods. So the endpoints of the frame are discontinuous.</p>
+      <p>The Fourier transform turns these discontinuities into high-frequency components that do not exist in the original signal. They are artifacts of the cut: energy from the true frequencies seems to leak into other, higher frequencies, hence the name. On his slide the spectrum of a recording shows sizeable peaks at higher frequencies (boxed in red) that shouldn't be there.</p>
+      <p class="callout">Not in the video: why the cut matters. The discrete Fourier transform treats a frame as one period of a signal that repeats forever. If the frame ends at a different value from where it starts, each copy joins the next with a jump, and building a jump takes many frequencies. The widget in the next section draws this seam.</p>
+    </section>
+
+    <section id="windowing">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=836s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 13:56</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=902s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 15:02 Hann window</a>
+        </div>
+        <h2>Windowing and the Hann window</h2>
+      </div>
+      <p>The way to minimize spectral leakage is <dfn>windowing</dfn>. Before a frame goes into the Fourier transform, apply a window function to it. The window removes the samples at both ends of the frame, bringing them down to zero and so discarding their information. What is left is a periodic signal with no jump at its edges, and leakage drops.</p>
+      <p>The most famous window, the one you will use maybe 90 to 95% of the time with Fourier transforms, is the <dfn>Hann window</dfn>. For a frame of \(K\) samples it is a function of the sample index \(k\), built from a cosine:</p>
+      <div class="eq">\[ w(k) = 0.5 \cdot \left( 1 - \cos\left( \frac{2\pi k}{K-1} \right) \right), \qquad k = 1, \dots, K \]</div>
+      <p>Plotted for 50 samples it is a bell shape that goes to 0 at both ends and reaches 1 in the middle. To apply it, multiply each sample of the frame by the window value at the same position:</p>
+      <div class="eq">\[ s_w(k) = s(k) \cdot w(k), \qquad k = 1, \dots, K \]</div>
+      <p>On his 256-sample frame, the windowed frame keeps the middle of the signal and fades smoothly to zero at both ends, so the discontinuities are gone.</p>
+      <p class="note">With \(K - 1\) in the denominator, the window is exactly zero at both ends when \(k\) runs from 0 to \(K-1\), the usual convention and the one used in the widget below. With \(k = 1, \dots, K\) as on the slide, the end values are small but not zero.</p>
+
+      <figure id="leak-fig">
+        <div class="controls">
+          <label for="leak-f">Tone frequency</label>
+          <input type="range" id="leak-f" min="200" max="1500" step="10" value="450">
+          <output id="leak-f-out" for="leak-f">450 Hz</output>
+          <label class="check"><input type="checkbox" id="leak-win"> Apply a Hann window</label>
+          <button class="btn" id="leak-snap" type="button">Snap to whole periods</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Periods in the frame</span><span class="v" id="leak-per">–</span></div>
+          <div><span class="k">Leakage, no window</span><span class="v mine" id="leak-rect">–</span></div>
+          <div><span class="k">Leakage, Hann window</span><span class="v" id="leak-hann">–</span></div>
+        </div>
+        <div class="status" id="leak-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="leak-svg" viewBox="0 0 640 430" role="img" aria-label="Top: one frame of 64 samples of a tone, followed by the first samples of the frame again, with the jump at the seam highlighted; the Hann window is drawn when switched on. Bottom: the magnitude spectrum of the frame in decibels, from 0 to 3,200 hertz."></svg></div>
+        <figcaption><b>Spectral leakage on one frame</b> of \(K = 64\) samples of a synthetic tone at 6,400 Hz, so each spectrum bin is 100 Hz wide (values chosen for these notes). Top: the frame, then its first samples again in grey, because the Fourier transform treats the frame as repeating; the blue segment is the jump at the seam. Bottom: magnitude spectrum in dB relative to the peak. A whole number of periods (try 400 Hz) puts the energy in one bin; anything else leaks, unless the Hann window tapers the ends. “Leakage” is the share of energy more than 2 bins away from the tone.</figcaption>
+      </figure>
+      <p class="note">Not in the video: the window has a small price. On a tone that already fits the frame exactly, the Hann window spreads the peak over its neighbouring bins (try 400 Hz with the window on). In exchange, leakage far from the peak falls by a factor of about 100 for every other tone.</p>
+    </section>
+
+    <section id="overlap">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=1025s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 17:05</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=1166s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 19:26 frame size, hop length</a>
+        </div>
+        <h2>Overlapping frames and hop length</h2>
+      </div>
+      <p>Windowing creates a new problem. Glue a few windowed frames back together and the signal is missing at the beginning and end of every frame, because the window removed it there. We don't want to lose signal when we take the Fourier transform.</p>
+      <p>The solution is <dfn>overlapping frames</dfn>. With non-overlapping frames we choose a frame size and lay frames end to end along the signal, with no overlap; after windowing, the signal near every boundary is lost. With overlapping frames each new frame starts before the previous one ends. The overlap accounts for the information each window throws away at its endpoints. This is the reason for the overlapping frames at the start of the video.</p>
+      <p>Two numbers describe the framing:</p>
+      <ul class="kinds">
+        <li><dfn>Frame size</dfn> \(K\): the number of samples in each frame.</li>
+        <li><dfn>Hop length</dfn> \(H\) (also called hop size): the number of samples we shift to the right each time we start a new frame. \(H = K\) means no overlap and \(H &lt; K\) means overlap. His first slide used \(K = 128\) and \(H = 64\).</li>
+      </ul>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 700 396" role="img" aria-label="Top: a signal cut into four frames laid end to end, each with a Hann window; the weight each sample receives falls to zero at every frame boundary, so the signal there is lost. Bottom: the same signal cut into seven frames, each starting half a frame after the previous; the windows overlap and their sum is almost flat at 1.">
+          <text class="d-h" x="20" y="26">Non-overlapping frames: hop length = K</text>
+          <text class="d-row" x="20" y="76">signal</text>
+          <polyline class="d-ln-mut" style="stroke-width:0.9" points="70,69.6 71.8,55.9 73.6,53.5 75.4,55.3 77.3,56.4 79.1,63.8 80.9,68.2 82.7,57.2 84.5,55 86.3,51.5 88.2,55.5 90,44.5 91.8,44.3 93.6,51.9 95.4,63.3 97.2,66.3 99.1,79.4 100.9,82 102.7,94.8 104.5,98.7 106.3,92.3 108.1,89.9 110,85.3 111.8,79.8 113.6,80.6 115.4,86 117.2,80.4 119,90.5 120.9,91.2 122.7,91.5 124.5,77.8 126.3,75 128.1,65.9 129.9,61.4 131.8,47.8 133.6,40 135.4,51.9 137.2,48.8 139,56.5 140.8,58 142.7,58.6 144.5,59.3 146.3,68.9 148.1,65.6 149.9,65.8 151.7,65.6 153.6,62.4 155.4,63.6 157.2,79.8 159,85.3 160.8,91.6 162.6,98.8 164.5,99.3 166.3,106.8 168.1,95 169.9,86.4 171.7,93 173.5,84.5 175.4,76.6 177.2,71.5 179,65.3 180.8,68.9 182.6,69.4 184.4,64.2 186.2,64.7 188.1,68.8 189.9,62.7 191.7,48.8 193.5,48.4 195.3,39.4 197.1,44.7 199,43.2 200.8,59.1 202.6,69.1 204.4,73.4 206.2,83.8 208,81 209.9,85.4 211.7,83.9 213.5,84.6 215.3,86.2 217.1,84.5 218.9,86.7 220.8,87.9 222.6,90.4 224.4,89.4 226.2,100.9 228,87.7 229.8,87.5 231.7,78.3 233.5,68.7 235.3,59.7 237.1,64.9 238.9,57.7 240.7,48.6 242.6,52.9 244.4,51.9 246.2,61.3 248,63.9 249.8,55.6 251.6,56.7 253.5,55.7 255.3,60.6 257.1,48.8 258.9,50.9 260.7,57.2 262.5,65.5 264.4,77.6 266.2,87 268,90.7 269.8,91.6 271.6,97.1 273.4,94.7 275.3,97.4 277.1,92.5 278.9,79.1 280.7,74.9 282.5,78 284.3,76.5 286.2,86.9 288,80 289.8,86.2 291.6,77.4 293.4,73.7 295.2,58.9 297.1,59.4 298.9,44.1 300.7,40.6 302.5,42.7 304.3,47.3 306.1,45.5 307.9,60.3 309.8,68.3 311.6,65.8 313.4,66.3 315.2,67.4 317,72.9 318.8,75.7 320.7,73 322.5,76.7 324.3,78.1 326.1,88.9 327.9,94 329.7,98.7 331.6,99.4 333.4,94.2 335.2,92.6 337,85.8 338.8,87.2 340.6,80.7 342.5,69 344.3,65.1 346.1,66.5 347.9,61.9 349.7,61.5 351.5,68.4 353.4,65.9 355.2,62.6 357,51.5 358.8,57.9 360.6,52.2 362.4,46.4 364.3,41.4 366.1,48.1 367.9,56.7 369.7,69.5 371.5,79.5 373.3,80.2 375.2,92.7 377,91.4 378.8,88.1 380.6,93 382.4,79.4 384.2,89.5 386.1,89.8 387.9,80.3 389.7,94.8 391.5,88.3 393.3,86.7 395.1,87.8 397,83.9 398.8,72.9 400.6,73.6 402.4,55.6 404.2,59 406,47.8 407.9,41.5 409.7,56.2 411.5,49.1 413.3,58.9 415.1,55.7 416.9,68.9 418.8,69.1 420.6,59.7 422.4,53.5 424.2,61.9 426,57.3 427.8,61.3 429.6,73.6 431.5,81.3 433.3,93 435.1,94 436.9,100.6 438.7,102.2 440.5,103.4 442.4,95.1 444.2,83.2 446,77.1 447.8,74.1 449.6,75.9 451.4,67.9 453.3,69.1 455.1,72.7 456.9,79.7 458.7,70.9 460.5,64.4 462.3,61.8 464.2,53.4 466,46.9 467.8,41.1 469.6,48.7 471.4,47.8 473.2,58 475.1,55.5 476.9,70 478.7,81.1 480.5,76.6 482.3,73 484.1,76.1 486,78.6 487.8,81 489.6,74.4 491.4,78.3 493.2,82 495,93.9 496.9,99 498.7,98.8 500.5,96.9 502.3,92.8 504.1,81 505.9,69.5 507.8,64.2 509.6,55.6 511.4,51.3 513.2,50 515,63.7 516.8,63.7 518.7,68.7 520.5,63.6 522.3,57.6 524.1,54.2 525.9,49.9 527.7,51.2 529.6,53.7 531.4,46.8 533.2,55.9 535,71.8 536.8,76.6 538.6,83.3 540.4,84.1 542.3,91.5 544.1,90.2 545.9,93.7 547.7,87.6 549.5,84.9 551.3,81 553.2,77.2 555,86.1 556.8,91 558.6,92.9 560.4,83.9 562.2,87.7 564.1,77.8 565.9,78.3 567.7,70.6 569.5,53.8 571.3,53.3 573.1,42.8 575,46.9 576.8,53.1 578.6,55.2 580.4,56.1 582.2,69.5 584,63.1 585.9,63.7 587.7,62.7 589.5,60.4 591.3,59.9 593.1,62.1 594.9,66.4 596.8,82.3 598.6,80.9 600.4,86.5 602.2,99.2 604,99.7 605.8,92.6 607.7,90.1 609.5,93.4 611.3,85.1 613.1,71.1 614.9,67.1 616.7,69 618.6,62.4 620.4,66 622.2,67.9 624,63.1 625.8,73.1 627.6,54.6 629.5,56 631.3,51.7 633.1,41.8 634.9,44.9 636.7,43.1 638.5,56.7 640.4,60 642.2,64 644,69.3 645.8,78 647.6,87.1 649.4,88.6 651.2,81.8 653.1,84.3 654.9,76.3 656.7,85.1 658.5,84.7 660.3,81.7 662.1,85.7 664,94.8 665.8,91.9 667.6,89.2 669.4,92.4 671.2,83 673,73.8 674.9,68.1 676.7,59.2 678.5,46.2 680.3,53.6 682.1,59.3 683.9,54.2 685.8,56.8 687.6,65.1 689.4,66.1"/>
+          <polyline class="d-ln" style="stroke-width:0.9" points="70,72 71.8,72 73.6,71.9 75.4,71.8 77.3,71.7 79.1,71.7 80.9,71.8 82.7,71 84.5,70.6 86.3,69.8 88.2,69.8 90,67.7 91.8,66.9 93.6,67.7 95.4,69.9 97.2,70.4 99.1,74.3 100.9,75.4 102.7,80.7 104.5,83.1 106.3,81.2 108.1,80.8 110,79 111.8,76.4 113.6,77.2 115.4,80.9 117.2,77.6 119,85.1 120.9,86.2 122.7,87 124.5,76.6 126.3,74.5 128.1,66.8 129.9,62.7 131.8,50.1 133.6,42.4 135.4,53 137.2,49.7 139,57 140.8,58.2 142.7,58.7 144.5,59.4 146.3,68.9 148.1,65.6 149.9,65.8 151.7,65.7 153.6,62.5 155.4,63.8 157.2,79.5 159,84.6 160.8,90.1 162.6,96.3 164.5,96.1 166.3,101.8 168.1,91.1 169.9,83.5 171.7,88.2 173.5,81.3 175.4,75.2 177.2,71.6 179,67.7 180.8,70.1 182.6,70.5 184.4,67.9 186.2,68.4 188.1,70.5 189.9,68.1 191.7,63.2 193.5,63.8 195.3,61.9 197.1,64.4 199,65 200.8,69.2 202.6,71.5 204.4,72.2 206.2,73.5 208,73 209.9,73.1 211.7,72.8 213.5,72.6 215.3,72.5 217.1,72.3 218.9,72.2 220.8,72.1 222.6,72 224.4,72 226.2,72 228,72.1 229.8,72.2 231.7,72.1 233.5,71.9 235.3,71.5 237.1,71.6 238.9,70.9 240.7,69.7 242.6,69.7 244.4,69 246.2,70.1 248,70.4 249.8,68.2 251.6,67.9 253.5,67.1 255.3,68.2 257.1,63.4 258.9,63.4 260.7,65.5 262.5,68.9 264.4,74.9 266.2,80.3 268,83 269.8,84.2 271.6,88.6 273.4,87.7 275.3,90.5 277.1,87.6 278.9,77.6 280.7,74.4 282.5,77.1 284.3,75.9 286.2,85.3 288,79.3 289.8,85.3 291.6,77.2 293.4,73.7 295.2,59.2 297.1,59.5 298.9,44.2 300.7,40.6 302.5,42.7 304.3,47.3 306.1,45.6 307.9,60.4 309.8,68.4 311.6,66 313.4,66.6 315.2,67.8 317,72.8 318.8,75.3 320.7,72.9 322.5,76 324.3,76.9 326.1,85.2 327.9,88.5 329.7,91.2 331.6,90.8 333.4,86.4 335.2,84.6 337,80 338.8,80.2 340.6,76.4 342.5,70.6 344.3,69 346.1,69.9 347.9,68.4 349.7,68.6 351.5,71 353.4,70.5 355.2,69.9 357,68 358.8,69.7 360.6,69.3 362.4,69.1 364.3,69.2 366.1,70.3 367.9,71.2 369.7,71.9 371.5,72.2 373.3,72.1 375.2,72.2 377,72 378.8,72 380.6,72 382.4,72 384.2,72.1 386.1,72.3 387.9,72.2 389.7,72.9 391.5,72.9 393.3,73.1 395.1,73.5 397,73.4 398.8,72.1 400.6,72.3 402.4,68.8 404.2,69.1 406,65.8 407.9,63.2 409.7,66.9 411.5,63.8 413.3,66.9 415.1,65 416.9,70.6 418.8,70.6 420.6,65.4 422.4,61.4 424.2,65.8 426,62.5 427.8,64.7 429.6,73.2 431.5,79 433.3,88.4 435.1,89.9 436.9,96 438.7,98.1 440.5,99.9 442.4,93 444.2,82.4 446,76.8 447.8,74 449.6,75.8 451.4,67.9 453.3,69.1 455.1,72.7 456.9,79.7 458.7,70.9 460.5,64.5 462.3,61.9 464.2,53.7 466,47.7 467.8,42.5 469.6,50.2 471.4,49.8 473.2,59.4 475.1,57.5 476.9,70.3 478.7,79.4 480.5,75.6 482.3,72.8 484.1,75 486,76.6 487.8,78 489.6,73.5 491.4,75.7 493.2,77.5 495,83.3 496.9,84.9 498.7,83.8 500.5,82.1 502.3,79.7 504.1,75 505.9,71.3 507.8,69.9 509.6,68.2 511.4,67.8 513.2,68.2 515,70.8 516.8,71 518.7,71.7 520.5,71.3 522.3,71.1 524.1,71.2 525.9,71.3 527.7,71.6 529.6,71.8 531.4,71.9 533.2,72 535,72 536.8,72 538.6,72.1 540.4,72.1 542.3,72.4 544.1,72.6 545.9,73.1 547.7,73 549.5,73.1 551.3,73 553.2,72.7 555,74.2 556.8,75.5 558.6,76.5 560.4,74.9 562.2,76.4 564.1,73.8 565.9,74.2 567.7,71.5 569.5,64.4 571.3,63.5 573.1,57.6 575,58.8 576.8,61.3 578.6,61.9 580.4,61.8 582.2,70.3 584,65.7 585.9,65.8 587.7,64.8 589.5,62.7 591.3,62 593.1,63.5 594.9,67 596.8,81.3 598.6,80.3 600.4,85.7 602.2,98.1 604,98.9 605.8,92.2 607.7,89.9 609.5,93.3 611.3,85.1 613.1,71.1 614.9,67.1 616.7,69.1 618.6,62.5 620.4,66.2 622.2,68.1 624,63.6 625.8,73.1 627.6,56.2 629.5,57.9 631.3,54.6 633.1,46.9 634.9,50.3 636.7,49.7 638.5,60.7 640.4,63.5 642.2,66.6 644,70.3 645.8,75.6 647.6,80.5 649.4,80.7 651.2,76.8 653.1,77.6 654.9,73.8 656.7,77 658.5,76.4 660.3,75 662.1,75.8 664,77.6 665.8,76.3 667.6,75.2 669.4,75.2 671.2,73.4 673,72.2 674.9,71.7 676.7,71.2 678.5,70.8 680.3,71.4 682.1,71.7 683.9,71.8 685.8,71.9 687.6,72 689.4,72"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.4" points="70,112 72.4,111.8 74.8,111.2 77.3,110.3 79.7,108.9 82.1,107.2 84.5,105.2 87,102.9 89.4,100.2 91.8,97.3 94.2,94.1 96.6,90.7 99.1,87.1 101.5,83.4 103.9,79.6 106.3,75.7 108.8,71.8 111.2,67.8 113.6,63.9 116,60.1 118.4,56.4 120.9,52.9 123.3,49.5 125.7,46.4 128.1,43.5 130.5,40.8 133,38.5 135.4,36.5 137.8,34.9 140.2,33.6 142.7,32.7 145.1,32.1 147.5,32 149.9,32.2 152.3,32.9 154.8,33.9 157.2,35.3 159.6,37 162,39.1 164.5,41.5 166.9,44.2 169.3,47.1 171.7,50.3 174.1,53.7 176.6,57.3 179,61.1 181.4,64.9 183.8,68.8 186.2,72.7 188.7,76.7 191.1,80.6 193.5,84.4 195.9,88 198.4,91.6 200.8,94.9 203.2,98 205.6,100.9 208,103.5 210.5,105.7 212.9,107.7 215.3,109.3 217.7,110.5 220.2,111.4 222.6,111.9 224.4,112"/>
+          <polyline class="d-ln-acc d-dash" style="stroke-width:1.4" points="225,112 227.4,111.8 229.8,111.2 232.3,110.3 234.7,108.9 237.1,107.2 239.5,105.2 242,102.9 244.4,100.2 246.8,97.3 249.2,94.1 251.6,90.7 254.1,87.1 256.5,83.4 258.9,79.6 261.3,75.7 263.8,71.8 266.2,67.8 268.6,63.9 271,60.1 273.4,56.4 275.9,52.9 278.3,49.5 280.7,46.4 283.1,43.5 285.5,40.8 288,38.5 290.4,36.5 292.8,34.9 295.2,33.6 297.7,32.7 300.1,32.1 302.5,32 304.9,32.2 307.3,32.9 309.8,33.9 312.2,35.3 314.6,37 317,39.1 319.5,41.5 321.9,44.2 324.3,47.1 326.7,50.3 329.1,53.7 331.6,57.3 334,61.1 336.4,64.9 338.8,68.8 341.2,72.7 343.7,76.7 346.1,80.6 348.5,84.4 350.9,88 353.4,91.6 355.8,94.9 358.2,98 360.6,100.9 363,103.5 365.5,105.7 367.9,107.7 370.3,109.3 372.7,110.5 375.2,111.4 377.6,111.9 379.4,112"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.4" points="380,112 382.4,111.8 384.8,111.2 387.3,110.3 389.7,108.9 392.1,107.2 394.5,105.2 397,102.9 399.4,100.2 401.8,97.3 404.2,94.1 406.6,90.7 409.1,87.1 411.5,83.4 413.9,79.6 416.3,75.7 418.8,71.8 421.2,67.8 423.6,63.9 426,60.1 428.4,56.4 430.9,52.9 433.3,49.5 435.7,46.4 438.1,43.5 440.5,40.8 443,38.5 445.4,36.5 447.8,34.9 450.2,33.6 452.7,32.7 455.1,32.1 457.5,32 459.9,32.2 462.3,32.9 464.8,33.9 467.2,35.3 469.6,37 472,39.1 474.5,41.5 476.9,44.2 479.3,47.1 481.7,50.3 484.1,53.7 486.6,57.3 489,61.1 491.4,64.9 493.8,68.8 496.2,72.7 498.7,76.7 501.1,80.6 503.5,84.4 505.9,88 508.4,91.6 510.8,94.9 513.2,98 515.6,100.9 518,103.5 520.5,105.7 522.9,107.7 525.3,109.3 527.7,110.5 530.2,111.4 532.6,111.9 534.4,112"/>
+          <polyline class="d-ln-acc d-dash" style="stroke-width:1.4" points="535,112 537.4,111.8 539.8,111.2 542.3,110.3 544.7,108.9 547.1,107.2 549.5,105.2 552,102.9 554.4,100.2 556.8,97.3 559.2,94.1 561.6,90.7 564.1,87.1 566.5,83.4 568.9,79.6 571.3,75.7 573.8,71.8 576.2,67.8 578.6,63.9 581,60.1 583.4,56.4 585.9,52.9 588.3,49.5 590.7,46.4 593.1,43.5 595.5,40.8 598,38.5 600.4,36.5 602.8,34.9 605.2,33.6 607.7,32.7 610.1,32.1 612.5,32 614.9,32.2 617.3,32.9 619.8,33.9 622.2,35.3 624.6,37 627,39.1 629.5,41.5 631.9,44.2 634.3,47.1 636.7,50.3 639.1,53.7 641.6,57.3 644,61.1 646.4,64.9 648.8,68.8 651.2,72.7 653.7,76.7 656.1,80.6 658.5,84.4 660.9,88 663.4,91.6 665.8,94.9 668.2,98 670.6,100.9 673,103.5 675.5,105.7 677.9,107.7 680.3,109.3 682.7,110.5 685.2,111.4 687.6,111.9 689.4,112"/>
+          <line class="d-ln" x1="71" y1="122" x2="224" y2="122" style="stroke-width:3"/>
+          <line class="d-ln" x1="226" y1="122" x2="379" y2="122" style="stroke-width:3"/>
+          <line class="d-ln" x1="381" y1="122" x2="534" y2="122" style="stroke-width:3"/>
+          <line class="d-ln" x1="536" y1="122" x2="689" y2="122" style="stroke-width:3"/>
+          <text class="d-row" x="20" y="130">frames</text>
+          <line class="d-rule" x1="70" y1="182" x2="690" y2="182"/>
+          <line class="d-rule" x1="70" y1="160" x2="690" y2="160" style="stroke-dasharray: 2 3"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.6" points="70,182 71.2,182 72.4,181.9 73.6,181.9 74.8,181.8 76.1,181.7 77.3,181.5 78.5,181.4 79.7,181.2 80.9,180.9 82.1,180.7 83.3,180.4 84.5,180.1 85.7,179.8 87,179.5 88.2,179.1 89.4,178.8 90.6,178.4 91.8,177.9 93,177.5 94.2,177.1 95.4,176.6 96.6,176.1 97.9,175.7 99.1,175.2 100.3,174.7 101.5,174.1 102.7,173.6 103.9,173.1 105.1,172.6 106.3,172 107.5,171.5 108.8,170.9 110,170.4 111.2,169.9 112.4,169.3 113.6,168.8 114.8,168.3 116,167.7 117.2,167.2 118.4,166.7 119.6,166.2 120.9,165.7 122.1,165.3 123.3,164.8 124.5,164.4 125.7,163.9 126.9,163.5 128.1,163.2 129.3,162.8 130.5,162.4 131.8,162.1 133,161.8 134.2,161.5 135.4,161.2 136.6,161 137.8,160.8 139,160.6 140.2,160.4 141.4,160.3 142.7,160.2 143.9,160.1 145.1,160 146.3,160 147.5,160 148.7,160 149.9,160.1 151.1,160.1 152.3,160.2 153.6,160.4 154.8,160.5 156,160.7 157.2,160.9 158.4,161.1 159.6,161.4 160.8,161.6 162,161.9 163.2,162.3 164.5,162.6 165.7,163 166.9,163.3 168.1,163.7 169.3,164.2 170.5,164.6 171.7,165 172.9,165.5 174.1,166 175.4,166.5 176.6,167 177.8,167.5 179,168 180.2,168.5 181.4,169 182.6,169.6 183.8,170.1 185,170.7 186.2,171.2 187.5,171.7 188.7,172.3 189.9,172.8 191.1,173.4 192.3,173.9 193.5,174.4 194.7,174.9 195.9,175.4 197.1,175.9 198.4,176.4 199.6,176.8 200.8,177.3 202,177.7 203.2,178.2 204.4,178.6 205.6,178.9 206.8,179.3 208,179.7 209.3,180 210.5,180.3 211.7,180.6 212.9,180.8 214.1,181 215.3,181.3 216.5,181.4 217.7,181.6 218.9,181.7 220.2,181.8 221.4,181.9 222.6,182 223.8,182 225,182 226.2,182 227.4,181.9 228.6,181.9 229.8,181.8 231.1,181.7 232.3,181.5 233.5,181.4 234.7,181.2 235.9,180.9 237.1,180.7 238.3,180.4 239.5,180.1 240.7,179.8 242,179.5 243.2,179.1 244.4,178.8 245.6,178.4 246.8,177.9 248,177.5 249.2,177.1 250.4,176.6 251.6,176.1 252.9,175.7 254.1,175.2 255.3,174.7 256.5,174.1 257.7,173.6 258.9,173.1 260.1,172.6 261.3,172 262.5,171.5 263.8,170.9 265,170.4 266.2,169.9 267.4,169.3 268.6,168.8 269.8,168.3 271,167.7 272.2,167.2 273.4,166.7 274.6,166.2 275.9,165.7 277.1,165.3 278.3,164.8 279.5,164.4 280.7,163.9 281.9,163.5 283.1,163.2 284.3,162.8 285.5,162.4 286.8,162.1 288,161.8 289.2,161.5 290.4,161.2 291.6,161 292.8,160.8 294,160.6 295.2,160.4 296.4,160.3 297.7,160.2 298.9,160.1 300.1,160 301.3,160 302.5,160 303.7,160 304.9,160.1 306.1,160.1 307.3,160.2 308.6,160.4 309.8,160.5 311,160.7 312.2,160.9 313.4,161.1 314.6,161.4 315.8,161.6 317,161.9 318.2,162.3 319.5,162.6 320.7,163 321.9,163.3 323.1,163.7 324.3,164.2 325.5,164.6 326.7,165 327.9,165.5 329.1,166 330.4,166.5 331.6,167 332.8,167.5 334,168 335.2,168.5 336.4,169 337.6,169.6 338.8,170.1 340,170.7 341.2,171.2 342.5,171.7 343.7,172.3 344.9,172.8 346.1,173.4 347.3,173.9 348.5,174.4 349.7,174.9 350.9,175.4 352.1,175.9 353.4,176.4 354.6,176.8 355.8,177.3 357,177.7 358.2,178.2 359.4,178.6 360.6,178.9 361.8,179.3 363,179.7 364.3,180 365.5,180.3 366.7,180.6 367.9,180.8 369.1,181 370.3,181.3 371.5,181.4 372.7,181.6 373.9,181.7 375.2,181.8 376.4,181.9 377.6,182 378.8,182 380,182 381.2,182 382.4,181.9 383.6,181.9 384.8,181.8 386.1,181.7 387.3,181.5 388.5,181.4 389.7,181.2 390.9,180.9 392.1,180.7 393.3,180.4 394.5,180.1 395.7,179.8 397,179.5 398.2,179.1 399.4,178.8 400.6,178.4 401.8,177.9 403,177.5 404.2,177.1 405.4,176.6 406.6,176.1 407.9,175.7 409.1,175.2 410.3,174.7 411.5,174.1 412.7,173.6 413.9,173.1 415.1,172.6 416.3,172 417.5,171.5 418.8,170.9 420,170.4 421.2,169.9 422.4,169.3 423.6,168.8 424.8,168.3 426,167.7 427.2,167.2 428.4,166.7 429.6,166.2 430.9,165.7 432.1,165.3 433.3,164.8 434.5,164.4 435.7,163.9 436.9,163.5 438.1,163.2 439.3,162.8 440.5,162.4 441.8,162.1 443,161.8 444.2,161.5 445.4,161.2 446.6,161 447.8,160.8 449,160.6 450.2,160.4 451.4,160.3 452.7,160.2 453.9,160.1 455.1,160 456.3,160 457.5,160 458.7,160 459.9,160.1 461.1,160.1 462.3,160.2 463.6,160.4 464.8,160.5 466,160.7 467.2,160.9 468.4,161.1 469.6,161.4 470.8,161.6 472,161.9 473.2,162.3 474.5,162.6 475.7,163 476.9,163.3 478.1,163.7 479.3,164.2 480.5,164.6 481.7,165 482.9,165.5 484.1,166 485.4,166.5 486.6,167 487.8,167.5 489,168 490.2,168.5 491.4,169 492.6,169.6 493.8,170.1 495,170.7 496.2,171.2 497.5,171.7 498.7,172.3 499.9,172.8 501.1,173.4 502.3,173.9 503.5,174.4 504.7,174.9 505.9,175.4 507.1,175.9 508.4,176.4 509.6,176.8 510.8,177.3 512,177.7 513.2,178.2 514.4,178.6 515.6,178.9 516.8,179.3 518,179.7 519.3,180 520.5,180.3 521.7,180.6 522.9,180.8 524.1,181 525.3,181.3 526.5,181.4 527.7,181.6 528.9,181.7 530.2,181.8 531.4,181.9 532.6,182 533.8,182 535,182 536.2,182 537.4,181.9 538.6,181.9 539.8,181.8 541.1,181.7 542.3,181.5 543.5,181.4 544.7,181.2 545.9,180.9 547.1,180.7 548.3,180.4 549.5,180.1 550.7,179.8 552,179.5 553.2,179.1 554.4,178.8 555.6,178.4 556.8,177.9 558,177.5 559.2,177.1 560.4,176.6 561.6,176.1 562.9,175.7 564.1,175.2 565.3,174.7 566.5,174.1 567.7,173.6 568.9,173.1 570.1,172.6 571.3,172 572.5,171.5 573.8,170.9 575,170.4 576.2,169.9 577.4,169.3 578.6,168.8 579.8,168.3 581,167.7 582.2,167.2 583.4,166.7 584.6,166.2 585.9,165.7 587.1,165.3 588.3,164.8 589.5,164.4 590.7,163.9 591.9,163.5 593.1,163.2 594.3,162.8 595.5,162.4 596.8,162.1 598,161.8 599.2,161.5 600.4,161.2 601.6,161 602.8,160.8 604,160.6 605.2,160.4 606.4,160.3 607.7,160.2 608.9,160.1 610.1,160 611.3,160 612.5,160 613.7,160 614.9,160.1 616.1,160.1 617.3,160.2 618.6,160.4 619.8,160.5 621,160.7 622.2,160.9 623.4,161.1 624.6,161.4 625.8,161.6 627,161.9 628.2,162.3 629.5,162.6 630.7,163 631.9,163.3 633.1,163.7 634.3,164.2 635.5,164.6 636.7,165 637.9,165.5 639.1,166 640.4,166.5 641.6,167 642.8,167.5 644,168 645.2,168.5 646.4,169 647.6,169.6 648.8,170.1 650,170.7 651.2,171.2 652.5,171.7 653.7,172.3 654.9,172.8 656.1,173.4 657.3,173.9 658.5,174.4 659.7,174.9 660.9,175.4 662.1,175.9 663.4,176.4 664.6,176.8 665.8,177.3 667,177.7 668.2,178.2 669.4,178.6 670.6,178.9 671.8,179.3 673,179.7 674.3,180 675.5,180.3 676.7,180.6 677.9,180.8 679.1,181 680.3,181.3 681.5,181.4 682.7,181.6 683.9,181.7 685.2,181.8 686.4,181.9 687.6,182 688.8,182 689.4,182"/>
+          <text class="d-al" x="64" y="164" text-anchor="end">1</text>
+          <text class="d-al" x="64" y="186" text-anchor="end">0</text>
+          <text class="d-row" x="20" y="175">weight</text>
+          <text class="d-s" x="225" y="197" text-anchor="middle">lost</text>
+          <text class="d-s" x="380" y="197" text-anchor="middle">lost</text>
+          <text class="d-s" x="535" y="197" text-anchor="middle">lost</text>
+          <path class="d-ln" d="M71 135 V140 H224 V135"/>
+          <text class="d-s" x="231" y="144">frame size K</text>
+          <text class="d-h" x="20" y="218">Overlapping frames: hop length = K/2</text>
+          <text class="d-row" x="20" y="268">signal</text>
+          <polyline class="d-ln-mut" style="stroke-width:0.9" points="70,261.6 71.8,247.9 73.6,245.5 75.4,247.3 77.3,248.4 79.1,255.8 80.9,260.2 82.7,249.2 84.5,247 86.3,243.5 88.2,247.5 90,236.5 91.8,236.3 93.6,243.9 95.4,255.3 97.2,258.3 99.1,271.4 100.9,274 102.7,286.8 104.5,290.7 106.3,284.3 108.1,281.9 110,277.3 111.8,271.8 113.6,272.6 115.4,278 117.2,272.4 119,282.5 120.9,283.2 122.7,283.5 124.5,269.8 126.3,267 128.1,257.9 129.9,253.4 131.8,239.8 133.6,232 135.4,243.9 137.2,240.8 139,248.5 140.8,250 142.7,250.6 144.5,251.3 146.3,260.9 148.1,257.6 149.9,257.8 151.7,257.6 153.6,254.4 155.4,255.6 157.2,271.8 159,277.3 160.8,283.6 162.6,290.8 164.5,291.3 166.3,298.8 168.1,287 169.9,278.4 171.7,285 173.5,276.5 175.4,268.6 177.2,263.5 179,257.3 180.8,260.9 182.6,261.4 184.4,256.2 186.2,256.7 188.1,260.8 189.9,254.7 191.7,240.8 193.5,240.4 195.3,231.4 197.1,236.7 199,235.2 200.8,251.1 202.6,261.1 204.4,265.4 206.2,275.8 208,273 209.9,277.4 211.7,275.9 213.5,276.6 215.3,278.2 217.1,276.5 218.9,278.7 220.8,279.9 222.6,282.4 224.4,281.4 226.2,292.9 228,279.7 229.8,279.5 231.7,270.3 233.5,260.7 235.3,251.7 237.1,256.9 238.9,249.7 240.7,240.6 242.6,244.9 244.4,243.9 246.2,253.3 248,255.9 249.8,247.6 251.6,248.7 253.5,247.7 255.3,252.6 257.1,240.8 258.9,242.9 260.7,249.2 262.5,257.5 264.4,269.6 266.2,279 268,282.7 269.8,283.6 271.6,289.1 273.4,286.7 275.3,289.4 277.1,284.5 278.9,271.1 280.7,266.9 282.5,270 284.3,268.5 286.2,278.9 288,272 289.8,278.2 291.6,269.4 293.4,265.7 295.2,250.9 297.1,251.4 298.9,236.1 300.7,232.6 302.5,234.7 304.3,239.3 306.1,237.5 307.9,252.3 309.8,260.3 311.6,257.8 313.4,258.3 315.2,259.4 317,264.9 318.8,267.7 320.7,265 322.5,268.7 324.3,270.1 326.1,280.9 327.9,286 329.7,290.7 331.6,291.4 333.4,286.2 335.2,284.6 337,277.8 338.8,279.2 340.6,272.7 342.5,261 344.3,257.1 346.1,258.5 347.9,253.9 349.7,253.5 351.5,260.4 353.4,257.9 355.2,254.6 357,243.5 358.8,249.9 360.6,244.2 362.4,238.4 364.3,233.4 366.1,240.1 367.9,248.7 369.7,261.5 371.5,271.5 373.3,272.2 375.2,284.7 377,283.4 378.8,280.1 380.6,285 382.4,271.4 384.2,281.5 386.1,281.8 387.9,272.3 389.7,286.8 391.5,280.3 393.3,278.7 395.1,279.8 397,275.9 398.8,264.9 400.6,265.6 402.4,247.6 404.2,251 406,239.8 407.9,233.5 409.7,248.2 411.5,241.1 413.3,250.9 415.1,247.7 416.9,260.9 418.8,261.1 420.6,251.7 422.4,245.5 424.2,253.9 426,249.3 427.8,253.3 429.6,265.6 431.5,273.3 433.3,285 435.1,286 436.9,292.6 438.7,294.2 440.5,295.4 442.4,287.1 444.2,275.2 446,269.1 447.8,266.1 449.6,267.9 451.4,259.9 453.3,261.1 455.1,264.7 456.9,271.7 458.7,262.9 460.5,256.4 462.3,253.8 464.2,245.4 466,238.9 467.8,233.1 469.6,240.7 471.4,239.8 473.2,250 475.1,247.5 476.9,262 478.7,273.1 480.5,268.6 482.3,265 484.1,268.1 486,270.6 487.8,273 489.6,266.4 491.4,270.3 493.2,274 495,285.9 496.9,291 498.7,290.8 500.5,288.9 502.3,284.8 504.1,273 505.9,261.5 507.8,256.2 509.6,247.6 511.4,243.3 513.2,242 515,255.7 516.8,255.7 518.7,260.7 520.5,255.6 522.3,249.6 524.1,246.2 525.9,241.9 527.7,243.2 529.6,245.7 531.4,238.8 533.2,247.9 535,263.8 536.8,268.6 538.6,275.3 540.4,276.1 542.3,283.5 544.1,282.2 545.9,285.7 547.7,279.6 549.5,276.9 551.3,273 553.2,269.2 555,278.1 556.8,283 558.6,284.9 560.4,275.9 562.2,279.7 564.1,269.8 565.9,270.3 567.7,262.6 569.5,245.8 571.3,245.3 573.1,234.8 575,238.9 576.8,245.1 578.6,247.2 580.4,248.1 582.2,261.5 584,255.1 585.9,255.7 587.7,254.7 589.5,252.4 591.3,251.9 593.1,254.1 594.9,258.4 596.8,274.3 598.6,272.9 600.4,278.5 602.2,291.2 604,291.7 605.8,284.6 607.7,282.1 609.5,285.4 611.3,277.1 613.1,263.1 614.9,259.1 616.7,261 618.6,254.4 620.4,258 622.2,259.9 624,255.1 625.8,265.1 627.6,246.6 629.5,248 631.3,243.7 633.1,233.8 634.9,236.9 636.7,235.1 638.5,248.7 640.4,252 642.2,256 644,261.3 645.8,270 647.6,279.1 649.4,280.6 651.2,273.8 653.1,276.3 654.9,268.3 656.7,277.1 658.5,276.7 660.3,273.7 662.1,277.7 664,286.8 665.8,283.9 667.6,281.2 669.4,284.4 671.2,275 673,265.8 674.9,260.1 676.7,251.2 678.5,238.2 680.3,245.6 682.1,251.3 683.9,246.2 685.8,248.8 687.6,257.1 689.4,258.1"/>
+          <polyline class="d-ln" style="stroke-width:0.9" points="70,264 71.8,264 73.6,263.9 75.4,263.8 77.3,263.7 79.1,263.7 80.9,263.8 82.7,263 84.5,262.6 86.3,261.8 88.2,261.8 90,259.7 91.8,258.9 93.6,259.7 95.4,261.9 97.2,262.4 99.1,266.3 100.9,267.4 102.7,272.7 104.5,275.1 106.3,273.2 108.1,272.8 110,271 111.8,268.4 113.6,269.2 115.4,272.9 117.2,269.6 119,277.1 120.9,278.2 122.7,279 124.5,268.6 126.3,266.5 128.1,258.8 129.9,254.7 131.8,242.1 133.6,234.4 135.4,245 137.2,241.7 139,249 140.8,250.2 142.7,250.7 144.5,251.4 146.3,260.9 148.1,257.6 149.9,257.8 151.7,257.6 153.6,254.4 155.4,255.6 157.2,271.8 159,277.3 160.8,283.5 162.6,290.7 164.5,291.2 166.3,298.7 168.1,286.9 169.9,278.3 171.7,284.9 173.5,276.4 175.4,268.6 177.2,263.5 179,257.3 180.8,260.9 182.6,261.4 184.4,256.3 186.2,256.7 188.1,260.8 189.9,254.8 191.7,241 193.5,240.5 195.3,231.6 197.1,236.8 199,235.3 200.8,251.1 202.6,261.1 204.4,265.4 206.2,275.7 208,273 209.9,277.4 211.7,275.9 213.5,276.6 215.3,278.1 217.1,276.4 218.9,278.6 220.8,279.9 222.6,282.4 224.4,281.4 226.2,292.9 228,279.7 229.8,279.5 231.7,270.3 233.5,260.7 235.3,251.7 237.1,256.9 238.9,249.8 240.7,240.7 242.6,245 244.4,244 246.2,253.4 248,256 249.8,247.7 251.6,248.8 253.5,247.8 255.3,252.6 257.1,240.9 258.9,243 260.7,249.3 262.5,257.6 264.4,269.6 266.2,278.9 268,282.6 269.8,283.5 271.6,288.9 273.4,286.5 275.3,289.2 277.1,284.4 278.9,271.1 280.7,266.9 282.5,270 284.3,268.5 286.2,278.8 288,271.9 289.8,278.2 291.6,269.4 293.4,265.7 295.2,250.9 297.1,251.4 298.9,236.1 300.7,232.6 302.5,234.7 304.3,239.3 306.1,237.5 307.9,252.3 309.8,260.3 311.6,257.8 313.4,258.3 315.2,259.5 317,264.9 318.8,267.7 320.7,265 322.5,268.7 324.3,270.1 326.1,280.8 327.9,285.9 329.7,290.6 331.6,291.3 333.4,286.1 335.2,284.4 337,277.8 338.8,279.1 340.6,272.7 342.5,261 344.3,257.2 346.1,258.6 347.9,254 349.7,253.5 351.5,260.4 353.4,258 355.2,254.7 357,243.6 358.8,250 360.6,244.3 362.4,238.5 364.3,233.5 366.1,240.1 367.9,248.7 369.7,261.5 371.5,271.5 373.3,272.1 375.2,284.7 377,283.4 378.8,280.1 380.6,285 382.4,271.4 384.2,281.5 386.1,281.8 387.9,272.3 389.7,286.8 391.5,280.3 393.3,278.7 395.1,279.8 397,275.8 398.8,264.9 400.6,265.6 402.4,247.7 404.2,251.1 406,240 407.9,233.6 409.7,248.3 411.5,241.2 413.3,251 415.1,247.8 416.9,261 418.8,261.2 420.6,251.8 422.4,245.7 424.2,254 426,249.4 427.8,253.4 429.6,265.6 431.5,273.3 433.3,284.9 435.1,285.9 436.9,292.5 438.7,294 440.5,295.3 442.4,287 444.2,275.2 446,269.1 447.8,266.1 449.6,267.9 451.4,259.9 453.3,261.1 455.1,264.7 456.9,271.7 458.7,262.9 460.5,256.4 462.3,253.8 464.2,245.4 466,238.9 467.8,233.2 469.6,240.8 471.4,239.9 473.2,250 475.1,247.5 476.9,262 478.7,273 480.5,268.6 482.3,265 484.1,268.1 486,270.6 487.8,273 489.6,266.4 491.4,270.2 493.2,274 495,285.8 496.9,290.9 498.7,290.6 500.5,288.7 502.3,284.6 504.1,273 505.9,261.5 507.8,256.2 509.6,247.7 511.4,243.4 513.2,242.1 515,255.8 516.8,255.7 518.7,260.7 520.5,255.6 522.3,249.7 524.1,246.2 525.9,242 527.7,243.2 529.6,245.7 531.4,238.8 533.2,247.9 535,263.8 536.8,268.6 538.6,275.3 540.4,276.1 542.3,283.5 544.1,282.1 545.9,285.7 547.7,279.6 549.5,276.9 551.3,273 553.2,269.1 555,278 556.8,282.9 558.6,284.8 560.4,275.9 562.2,279.6 564.1,269.8 565.9,270.3 567.7,262.6 569.5,245.9 571.3,245.4 573.1,234.9 575,239.1 576.8,245.2 578.6,247.3 580.4,248.2 582.2,261.5 584,255.2 585.9,255.7 587.7,254.7 589.5,252.5 591.3,252 593.1,254.1 594.9,258.4 596.8,274.2 598.6,272.9 600.4,278.5 602.2,291.1 604,291.6 605.8,284.6 607.7,282 609.5,285.4 611.3,277.1 613.1,263.1 614.9,259.1 616.7,261.1 618.6,254.5 620.4,258.2 622.2,260.1 624,255.6 625.8,265.1 627.6,248.2 629.5,249.9 631.3,246.6 633.1,238.9 634.9,242.3 636.7,241.7 638.5,252.7 640.4,255.5 642.2,258.6 644,262.3 645.8,267.6 647.6,272.5 649.4,272.7 651.2,268.8 653.1,269.6 654.9,265.8 656.7,269 658.5,268.4 660.3,267 662.1,267.8 664,269.6 665.8,268.3 667.6,267.2 669.4,267.2 671.2,265.4 673,264.2 674.9,263.7 676.7,263.2 678.5,262.8 680.3,263.4 682.1,263.7 683.9,263.8 685.8,263.9 687.6,264 689.4,264"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.4" points="70,304 72.4,303.8 74.8,303.2 77.3,302.3 79.7,300.9 82.1,299.2 84.5,297.2 87,294.9 89.4,292.2 91.8,289.3 94.2,286.1 96.6,282.7 99.1,279.1 101.5,275.4 103.9,271.6 106.3,267.7 108.8,263.8 111.2,259.8 113.6,255.9 116,252.1 118.4,248.4 120.9,244.9 123.3,241.5 125.7,238.4 128.1,235.5 130.5,232.8 133,230.5 135.4,228.5 137.8,226.9 140.2,225.6 142.7,224.7 145.1,224.1 147.5,224 149.9,224.2 152.3,224.9 154.8,225.9 157.2,227.3 159.6,229 162,231.1 164.5,233.5 166.9,236.2 169.3,239.1 171.7,242.3 174.1,245.7 176.6,249.3 179,253.1 181.4,256.9 183.8,260.8 186.2,264.7 188.7,268.7 191.1,272.6 193.5,276.4 195.9,280 198.4,283.6 200.8,286.9 203.2,290 205.6,292.9 208,295.5 210.5,297.7 212.9,299.7 215.3,301.3 217.7,302.5 220.2,303.4 222.6,303.9 224.4,304"/>
+          <polyline class="d-ln-acc d-dash" style="stroke-width:1.4" points="147.5,304 149.9,303.8 152.3,303.2 154.8,302.3 157.2,300.9 159.6,299.2 162,297.2 164.5,294.9 166.9,292.2 169.3,289.3 171.7,286.1 174.1,282.7 176.6,279.1 179,275.4 181.4,271.6 183.8,267.7 186.2,263.8 188.7,259.8 191.1,255.9 193.5,252.1 195.9,248.4 198.4,244.9 200.8,241.5 203.2,238.4 205.6,235.5 208,232.8 210.5,230.5 212.9,228.5 215.3,226.9 217.7,225.6 220.2,224.7 222.6,224.1 225,224 227.4,224.2 229.8,224.9 232.3,225.9 234.7,227.3 237.1,229 239.5,231.1 242,233.5 244.4,236.2 246.8,239.1 249.2,242.3 251.6,245.7 254.1,249.3 256.5,253.1 258.9,256.9 261.3,260.8 263.8,264.7 266.2,268.7 268.6,272.6 271,276.4 273.4,280 275.9,283.6 278.3,286.9 280.7,290 283.1,292.9 285.5,295.5 288,297.7 290.4,299.7 292.8,301.3 295.2,302.5 297.7,303.4 300.1,303.9 301.9,304"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.4" points="225,304 227.4,303.8 229.8,303.2 232.3,302.3 234.7,300.9 237.1,299.2 239.5,297.2 242,294.9 244.4,292.2 246.8,289.3 249.2,286.1 251.6,282.7 254.1,279.1 256.5,275.4 258.9,271.6 261.3,267.7 263.8,263.8 266.2,259.8 268.6,255.9 271,252.1 273.4,248.4 275.9,244.9 278.3,241.5 280.7,238.4 283.1,235.5 285.5,232.8 288,230.5 290.4,228.5 292.8,226.9 295.2,225.6 297.7,224.7 300.1,224.1 302.5,224 304.9,224.2 307.3,224.9 309.8,225.9 312.2,227.3 314.6,229 317,231.1 319.5,233.5 321.9,236.2 324.3,239.1 326.7,242.3 329.1,245.7 331.6,249.3 334,253.1 336.4,256.9 338.8,260.8 341.2,264.7 343.7,268.7 346.1,272.6 348.5,276.4 350.9,280 353.4,283.6 355.8,286.9 358.2,290 360.6,292.9 363,295.5 365.5,297.7 367.9,299.7 370.3,301.3 372.7,302.5 375.2,303.4 377.6,303.9 379.4,304"/>
+          <polyline class="d-ln-acc d-dash" style="stroke-width:1.4" points="302.5,304 304.9,303.8 307.3,303.2 309.8,302.3 312.2,300.9 314.6,299.2 317,297.2 319.5,294.9 321.9,292.2 324.3,289.3 326.7,286.1 329.1,282.7 331.6,279.1 334,275.4 336.4,271.6 338.8,267.7 341.2,263.8 343.7,259.8 346.1,255.9 348.5,252.1 350.9,248.4 353.4,244.9 355.8,241.5 358.2,238.4 360.6,235.5 363,232.8 365.5,230.5 367.9,228.5 370.3,226.9 372.7,225.6 375.2,224.7 377.6,224.1 380,224 382.4,224.2 384.8,224.9 387.3,225.9 389.7,227.3 392.1,229 394.5,231.1 397,233.5 399.4,236.2 401.8,239.1 404.2,242.3 406.6,245.7 409.1,249.3 411.5,253.1 413.9,256.9 416.3,260.8 418.8,264.7 421.2,268.7 423.6,272.6 426,276.4 428.4,280 430.9,283.6 433.3,286.9 435.7,290 438.1,292.9 440.5,295.5 443,297.7 445.4,299.7 447.8,301.3 450.2,302.5 452.7,303.4 455.1,303.9 456.9,304"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.4" points="380,304 382.4,303.8 384.8,303.2 387.3,302.3 389.7,300.9 392.1,299.2 394.5,297.2 397,294.9 399.4,292.2 401.8,289.3 404.2,286.1 406.6,282.7 409.1,279.1 411.5,275.4 413.9,271.6 416.3,267.7 418.8,263.8 421.2,259.8 423.6,255.9 426,252.1 428.4,248.4 430.9,244.9 433.3,241.5 435.7,238.4 438.1,235.5 440.5,232.8 443,230.5 445.4,228.5 447.8,226.9 450.2,225.6 452.7,224.7 455.1,224.1 457.5,224 459.9,224.2 462.3,224.9 464.8,225.9 467.2,227.3 469.6,229 472,231.1 474.5,233.5 476.9,236.2 479.3,239.1 481.7,242.3 484.1,245.7 486.6,249.3 489,253.1 491.4,256.9 493.8,260.8 496.2,264.7 498.7,268.7 501.1,272.6 503.5,276.4 505.9,280 508.4,283.6 510.8,286.9 513.2,290 515.6,292.9 518,295.5 520.5,297.7 522.9,299.7 525.3,301.3 527.7,302.5 530.2,303.4 532.6,303.9 534.4,304"/>
+          <polyline class="d-ln-acc d-dash" style="stroke-width:1.4" points="457.5,304 459.9,303.8 462.3,303.2 464.8,302.3 467.2,300.9 469.6,299.2 472,297.2 474.5,294.9 476.9,292.2 479.3,289.3 481.7,286.1 484.1,282.7 486.6,279.1 489,275.4 491.4,271.6 493.8,267.7 496.2,263.8 498.7,259.8 501.1,255.9 503.5,252.1 505.9,248.4 508.4,244.9 510.8,241.5 513.2,238.4 515.6,235.5 518,232.8 520.5,230.5 522.9,228.5 525.3,226.9 527.7,225.6 530.2,224.7 532.6,224.1 535,224 537.4,224.2 539.8,224.9 542.3,225.9 544.7,227.3 547.1,229 549.5,231.1 552,233.5 554.4,236.2 556.8,239.1 559.2,242.3 561.6,245.7 564.1,249.3 566.5,253.1 568.9,256.9 571.3,260.8 573.8,264.7 576.2,268.7 578.6,272.6 581,276.4 583.4,280 585.9,283.6 588.3,286.9 590.7,290 593.1,292.9 595.5,295.5 598,297.7 600.4,299.7 602.8,301.3 605.2,302.5 607.7,303.4 610.1,303.9 611.9,304"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.4" points="535,304 537.4,303.8 539.8,303.2 542.3,302.3 544.7,300.9 547.1,299.2 549.5,297.2 552,294.9 554.4,292.2 556.8,289.3 559.2,286.1 561.6,282.7 564.1,279.1 566.5,275.4 568.9,271.6 571.3,267.7 573.8,263.8 576.2,259.8 578.6,255.9 581,252.1 583.4,248.4 585.9,244.9 588.3,241.5 590.7,238.4 593.1,235.5 595.5,232.8 598,230.5 600.4,228.5 602.8,226.9 605.2,225.6 607.7,224.7 610.1,224.1 612.5,224 614.9,224.2 617.3,224.9 619.8,225.9 622.2,227.3 624.6,229 627,231.1 629.5,233.5 631.9,236.2 634.3,239.1 636.7,242.3 639.1,245.7 641.6,249.3 644,253.1 646.4,256.9 648.8,260.8 651.2,264.7 653.7,268.7 656.1,272.6 658.5,276.4 660.9,280 663.4,283.6 665.8,286.9 668.2,290 670.6,292.9 673,295.5 675.5,297.7 677.9,299.7 680.3,301.3 682.7,302.5 685.2,303.4 687.6,303.9 689.4,304"/>
+          <line class="d-ln" x1="71" y1="314" x2="224" y2="314" style="stroke-width:3"/>
+          <line class="d-ln" x1="148.5" y1="322" x2="301.5" y2="322" style="stroke-width:3"/>
+          <line class="d-ln" x1="226" y1="314" x2="379" y2="314" style="stroke-width:3"/>
+          <line class="d-ln" x1="303.5" y1="322" x2="456.5" y2="322" style="stroke-width:3"/>
+          <line class="d-ln" x1="381" y1="314" x2="534" y2="314" style="stroke-width:3"/>
+          <line class="d-ln" x1="458.5" y1="322" x2="611.5" y2="322" style="stroke-width:3"/>
+          <line class="d-ln" x1="536" y1="314" x2="689" y2="314" style="stroke-width:3"/>
+          <text class="d-row" x="20" y="322">frames</text>
+          <line class="d-rule" x1="70" y1="374" x2="690" y2="374"/>
+          <line class="d-rule" x1="70" y1="352" x2="690" y2="352" style="stroke-dasharray: 2 3"/>
+          <polyline class="d-ln-acc" style="stroke-width:1.6" points="70,374 71.2,374 72.4,373.9 73.6,373.9 74.8,373.8 76.1,373.7 77.3,373.5 78.5,373.4 79.7,373.2 80.9,372.9 82.1,372.7 83.3,372.4 84.5,372.1 85.7,371.8 87,371.5 88.2,371.1 89.4,370.8 90.6,370.4 91.8,369.9 93,369.5 94.2,369.1 95.4,368.6 96.6,368.1 97.9,367.7 99.1,367.2 100.3,366.7 101.5,366.1 102.7,365.6 103.9,365.1 105.1,364.6 106.3,364 107.5,363.5 108.8,362.9 110,362.4 111.2,361.9 112.4,361.3 113.6,360.8 114.8,360.3 116,359.7 117.2,359.2 118.4,358.7 119.6,358.2 120.9,357.7 122.1,357.3 123.3,356.8 124.5,356.4 125.7,355.9 126.9,355.5 128.1,355.2 129.3,354.8 130.5,354.4 131.8,354.1 133,353.8 134.2,353.5 135.4,353.2 136.6,353 137.8,352.8 139,352.6 140.2,352.4 141.4,352.3 142.7,352.2 143.9,352.1 145.1,352 146.3,352 147.5,352 148.7,352 149.9,352 151.1,352 152.3,352 153.6,352 154.8,352 156,352 157.2,352.1 158.4,352.1 159.6,352.1 160.8,352.1 162,352.1 163.2,352.1 164.5,352.1 165.7,352.1 166.9,352.1 168.1,352.1 169.3,352.1 170.5,352.1 171.7,352.1 172.9,352.1 174.1,352.1 175.4,352.1 176.6,352.1 177.8,352.1 179,352.1 180.2,352.1 181.4,352.1 182.6,352.1 183.8,352.1 185,352.1 186.2,352.1 187.5,352.1 188.7,352.1 189.9,352.1 191.1,352.1 192.3,352.1 193.5,352.1 194.7,352.1 195.9,352.1 197.1,352.1 198.4,352.1 199.6,352.1 200.8,352.1 202,352.1 203.2,352.1 204.4,352.1 205.6,352.1 206.8,352.1 208,352.1 209.3,352.1 210.5,352.1 211.7,352.1 212.9,352.1 214.1,352.1 215.3,352 216.5,352 217.7,352 218.9,352 220.2,352 221.4,352 222.6,352 223.8,352 225,352 226.2,352 227.4,352 228.6,352 229.8,352 231.1,352 232.3,352 233.5,352 234.7,352.1 235.9,352.1 237.1,352.1 238.3,352.1 239.5,352.1 240.7,352.1 242,352.1 243.2,352.1 244.4,352.1 245.6,352.1 246.8,352.1 248,352.1 249.2,352.1 250.4,352.1 251.6,352.1 252.9,352.1 254.1,352.1 255.3,352.1 256.5,352.1 257.7,352.1 258.9,352.1 260.1,352.1 261.3,352.1 262.5,352.1 263.8,352.1 265,352.1 266.2,352.1 267.4,352.1 268.6,352.1 269.8,352.1 271,352.1 272.2,352.1 273.4,352.1 274.6,352.1 275.9,352.1 277.1,352.1 278.3,352.1 279.5,352.1 280.7,352.1 281.9,352.1 283.1,352.1 284.3,352.1 285.5,352.1 286.8,352.1 288,352.1 289.2,352.1 290.4,352.1 291.6,352.1 292.8,352 294,352 295.2,352 296.4,352 297.7,352 298.9,352 300.1,352 301.3,352 302.5,352 303.7,352 304.9,352 306.1,352 307.3,352 308.6,352 309.8,352 311,352 312.2,352.1 313.4,352.1 314.6,352.1 315.8,352.1 317,352.1 318.2,352.1 319.5,352.1 320.7,352.1 321.9,352.1 323.1,352.1 324.3,352.1 325.5,352.1 326.7,352.1 327.9,352.1 329.1,352.1 330.4,352.1 331.6,352.1 332.8,352.1 334,352.1 335.2,352.1 336.4,352.1 337.6,352.1 338.8,352.1 340,352.1 341.2,352.1 342.5,352.1 343.7,352.1 344.9,352.1 346.1,352.1 347.3,352.1 348.5,352.1 349.7,352.1 350.9,352.1 352.1,352.1 353.4,352.1 354.6,352.1 355.8,352.1 357,352.1 358.2,352.1 359.4,352.1 360.6,352.1 361.8,352.1 363,352.1 364.3,352.1 365.5,352.1 366.7,352.1 367.9,352.1 369.1,352.1 370.3,352 371.5,352 372.7,352 373.9,352 375.2,352 376.4,352 377.6,352 378.8,352 380,352 381.2,352 382.4,352 383.6,352 384.8,352 386.1,352 387.3,352 388.5,352 389.7,352.1 390.9,352.1 392.1,352.1 393.3,352.1 394.5,352.1 395.7,352.1 397,352.1 398.2,352.1 399.4,352.1 400.6,352.1 401.8,352.1 403,352.1 404.2,352.1 405.4,352.1 406.6,352.1 407.9,352.1 409.1,352.1 410.3,352.1 411.5,352.1 412.7,352.1 413.9,352.1 415.1,352.1 416.3,352.1 417.5,352.1 418.8,352.1 420,352.1 421.2,352.1 422.4,352.1 423.6,352.1 424.8,352.1 426,352.1 427.2,352.1 428.4,352.1 429.6,352.1 430.9,352.1 432.1,352.1 433.3,352.1 434.5,352.1 435.7,352.1 436.9,352.1 438.1,352.1 439.3,352.1 440.5,352.1 441.8,352.1 443,352.1 444.2,352.1 445.4,352.1 446.6,352.1 447.8,352 449,352 450.2,352 451.4,352 452.7,352 453.9,352 455.1,352 456.3,352 457.5,352 458.7,352 459.9,352 461.1,352 462.3,352 463.6,352 464.8,352 466,352 467.2,352.1 468.4,352.1 469.6,352.1 470.8,352.1 472,352.1 473.2,352.1 474.5,352.1 475.7,352.1 476.9,352.1 478.1,352.1 479.3,352.1 480.5,352.1 481.7,352.1 482.9,352.1 484.1,352.1 485.4,352.1 486.6,352.1 487.8,352.1 489,352.1 490.2,352.1 491.4,352.1 492.6,352.1 493.8,352.1 495,352.1 496.2,352.1 497.5,352.1 498.7,352.1 499.9,352.1 501.1,352.1 502.3,352.1 503.5,352.1 504.7,352.1 505.9,352.1 507.1,352.1 508.4,352.1 509.6,352.1 510.8,352.1 512,352.1 513.2,352.1 514.4,352.1 515.6,352.1 516.8,352.1 518,352.1 519.3,352.1 520.5,352.1 521.7,352.1 522.9,352.1 524.1,352.1 525.3,352 526.5,352 527.7,352 528.9,352 530.2,352 531.4,352 532.6,352 533.8,352 535,352 536.2,352 537.4,352 538.6,352 539.8,352 541.1,352 542.3,352 543.5,352 544.7,352.1 545.9,352.1 547.1,352.1 548.3,352.1 549.5,352.1 550.7,352.1 552,352.1 553.2,352.1 554.4,352.1 555.6,352.1 556.8,352.1 558,352.1 559.2,352.1 560.4,352.1 561.6,352.1 562.9,352.1 564.1,352.1 565.3,352.1 566.5,352.1 567.7,352.1 568.9,352.1 570.1,352.1 571.3,352.1 572.5,352.1 573.8,352.1 575,352.1 576.2,352.1 577.4,352.1 578.6,352.1 579.8,352.1 581,352.1 582.2,352.1 583.4,352.1 584.6,352.1 585.9,352.1 587.1,352.1 588.3,352.1 589.5,352.1 590.7,352.1 591.9,352.1 593.1,352.1 594.3,352.1 595.5,352.1 596.8,352.1 598,352.1 599.2,352.1 600.4,352.1 601.6,352.1 602.8,352 604,352 605.2,352 606.4,352 607.7,352 608.9,352 610.1,352 611.3,352 612.5,352 613.7,352 614.9,352.1 616.1,352.1 617.3,352.2 618.6,352.4 619.8,352.5 621,352.7 622.2,352.9 623.4,353.1 624.6,353.4 625.8,353.6 627,353.9 628.2,354.3 629.5,354.6 630.7,355 631.9,355.3 633.1,355.7 634.3,356.2 635.5,356.6 636.7,357 637.9,357.5 639.1,358 640.4,358.5 641.6,359 642.8,359.5 644,360 645.2,360.5 646.4,361 647.6,361.6 648.8,362.1 650,362.7 651.2,363.2 652.5,363.7 653.7,364.3 654.9,364.8 656.1,365.4 657.3,365.9 658.5,366.4 659.7,366.9 660.9,367.4 662.1,367.9 663.4,368.4 664.6,368.8 665.8,369.3 667,369.7 668.2,370.2 669.4,370.6 670.6,370.9 671.8,371.3 673,371.7 674.3,372 675.5,372.3 676.7,372.6 677.9,372.8 679.1,373 680.3,373.3 681.5,373.4 682.7,373.6 683.9,373.7 685.2,373.8 686.4,373.9 687.6,374 688.8,374 689.4,374"/>
+          <text class="d-al" x="64" y="356" text-anchor="end">1</text>
+          <text class="d-al" x="64" y="378" text-anchor="end">0</text>
+          <text class="d-row" x="20" y="367">weight</text>
+          <path class="d-ln" d="M71 333 V338 H147.5 V333"/>
+          <text class="d-s" x="153.5" y="342">hop length H</text>
+          <text class="d-s" x="380" y="389" text-anchor="middle">the windows add up to an almost flat line, so no part of the signal is lost</text>
+          </svg>
+        </div>
+        <figcaption><b>Why windowed frames must overlap</b> (synthetic signal, 1,024 samples, \(K = 256\)). Blue curves: the Hann window of each frame. Dark trace: the part of the signal the windows keep; grey: what they throw away. The “weight” strip adds up all windows at each sample. With \(H = K\) it drops to zero at every boundary. With \(H = K/2\) it stays almost flat at 1, apart from the first and last half frame.</figcaption>
+      </figure>
+      <p class="callout">Not in the video: counting frames. A signal of \(N\) samples holds \(1 + \lfloor (N - K)/H \rfloor\) complete frames. librosa, used from Part 3 on, pads half a frame at each end by default, which gives \(1 + \lfloor N/H \rfloor\) frames.</p>
+    </section>
+
+    <section id="freq-finish">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=1228s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 20:28</a>
+        <h2>Finishing the frequency-domain pipeline</h2>
+      </div>
+      <p>After framing with overlap and windowing, we can finally apply the Fourier transform and get a spectrum for each frame, with spectral leakage kept small. From there the steps match the time-domain pipeline: compute the frequency-domain features on each frame, aggregate them over the whole signal with statistics, and end with a feature value, vector or matrix.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 760 180" role="img" aria-label="Two pipelines. Time-domain: analog sound, ADC, framing, then straight to feature computation, aggregation, and a value, vector or matrix. Frequency-domain: analog sound, ADC, framing, windowing, Fourier transform, feature computation, aggregation, and a value, vector or matrix.">
+            <defs><marker id="asp02-pipe-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <text class="d-row" x="6" y="14">Time-domain features</text>
+            <rect class="d-box" x="5" y="22" width="78" height="44" rx="7"/><text class="d-s" x="44" y="41" text-anchor="middle">analog</text><text class="d-s" x="44" y="55" text-anchor="middle">sound</text>
+            <line class="d-ln" x1="84" y1="44" x2="99" y2="44" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="101" y="22" width="78" height="44" rx="7"/><text class="d-s" x="140" y="48" text-anchor="middle">ADC</text>
+            <line class="d-ln" x1="180" y1="44" x2="195" y2="44" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="197" y="22" width="78" height="44" rx="7"/><text class="d-s" x="236" y="48" text-anchor="middle">framing</text>
+            <line class="d-ln" x1="276" y1="44" x2="483" y2="44" marker-end="url(#asp02-pipe-ah)"/>
+            <text class="d-al" x="380" y="38" text-anchor="middle">no window, no FT</text>
+            <rect class="d-box" x="485" y="22" width="78" height="44" rx="7"/><text class="d-s" x="524" y="41" text-anchor="middle">feature</text><text class="d-s" x="524" y="55" text-anchor="middle">computation</text>
+            <line class="d-ln" x1="564" y1="44" x2="579" y2="44" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="581" y="22" width="78" height="44" rx="7"/><text class="d-s" x="620" y="48" text-anchor="middle">aggregation</text>
+            <line class="d-ln" x1="660" y1="44" x2="675" y2="44" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="677" y="22" width="78" height="44" rx="7"/><text class="d-s" x="716" y="41" text-anchor="middle" style="font-size: 10.5px">value, vector</text><text class="d-s" x="716" y="55" text-anchor="middle" style="font-size: 10.5px">or matrix</text>
+
+            <text class="d-row" x="6" y="98">Frequency-domain features</text>
+            <rect class="d-box" x="5" y="106" width="78" height="44" rx="7"/><text class="d-s" x="44" y="125" text-anchor="middle">analog</text><text class="d-s" x="44" y="139" text-anchor="middle">sound</text>
+            <line class="d-ln" x1="84" y1="128" x2="99" y2="128" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="101" y="106" width="78" height="44" rx="7"/><text class="d-s" x="140" y="132" text-anchor="middle">ADC</text>
+            <line class="d-ln" x1="180" y1="128" x2="195" y2="128" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="197" y="106" width="78" height="44" rx="7"/><text class="d-s" x="236" y="132" text-anchor="middle">framing</text>
+            <line class="d-ln" x1="276" y1="128" x2="291" y2="128" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box-acc" x="293" y="106" width="78" height="44" rx="7"/><text class="d-s" x="332" y="132" text-anchor="middle">windowing</text>
+            <line class="d-ln" x1="372" y1="128" x2="387" y2="128" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box-acc" x="389" y="106" width="78" height="44" rx="7"/><text class="d-s" x="428" y="125" text-anchor="middle">Fourier</text><text class="d-s" x="428" y="139" text-anchor="middle">transform</text>
+            <line class="d-ln" x1="468" y1="128" x2="483" y2="128" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="485" y="106" width="78" height="44" rx="7"/><text class="d-s" x="524" y="125" text-anchor="middle">feature</text><text class="d-s" x="524" y="139" text-anchor="middle">computation</text>
+            <line class="d-ln" x1="564" y1="128" x2="579" y2="128" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="581" y="106" width="78" height="44" rx="7"/><text class="d-s" x="620" y="132" text-anchor="middle">aggregation</text>
+            <line class="d-ln" x1="660" y1="128" x2="675" y2="128" marker-end="url(#asp02-pipe-ah)"/>
+            <rect class="d-box" x="677" y="106" width="78" height="44" rx="7"/><text class="d-s" x="716" y="125" text-anchor="middle" style="font-size: 10.5px">value, vector</text><text class="d-s" x="716" y="139" text-anchor="middle" style="font-size: 10.5px">or matrix</text>
+            <text class="d-s" x="236" y="168" text-anchor="middle">size K, hop H</text>
+            <text class="d-s" x="332" y="168" text-anchor="middle">Hann</text>
+            <text class="d-s" x="428" y="168" text-anchor="middle">spectrum per frame</text>
+            <text class="d-s" x="620" y="168" text-anchor="middle">mean, median, GMM</text>
+          </svg>
+        </div>
+        <figcaption><b>The two extraction pipelines side by side.</b> They share every step except the two highlighted ones: frequency-domain features need each frame windowed and Fourier-transformed first. Aggregation (mean, median, sum, GMM) is the same in both.</figcaption>
+      </figure>
+      <p>Next comes the first family in detail: the time-domain features amplitude envelope, root-mean-square energy and zero-crossing rate, in <a href="asp-03.html">Part 3</a>.</p>
+    </section>
+
+    <!-- ============ REVISION ============ -->
+    <section id="terms">
+      <div class="sec-head"><h2>Key terms</h2></div>
+      <dl class="terms">
+        <div><dt>Analog vs digital signal</dt><dd>Analog: continuous in time and amplitude. Digital: a sequence of discrete samples, each taking one of a finite set of values.</dd></div>
+        <div><dt>ADC, DAC and PCM</dt><dd>Analog-to-digital conversion (sampling, quantization, anti-aliasing filter) and its reverse for playback. Pulse-code modulation is another name for the resulting digital signal.</dd></div>
+        <div><dt>Sampling rate \(s_r\)</dt><dd>Samples per second, \(1/T\) for sampling period \(T\), in Hz. Sample \(n\) sits at \(t_n = nT\). CD: 44.1 kHz.</dd></div>
+        <div><dt>Nyquist frequency \(f_N\)</dt><dd>\(s_r/2\): the highest frequency a digital signal can carry without artifacts. CD: 22,050 Hz.</dd></div>
+        <div><dt>Aliasing</dt><dd>A component above \(f_N\) produces the same samples as a lower frequency and comes back shifted down.</dd></div>
+        <div><dt>Bit depth \(Q\)</dt><dd>Bits per sample, the quantization resolution: \(2^Q\) amplitude levels. CD: 16 bits, 65,536 levels.</dd></div>
+        <div><dt>Dynamic range and SQNR</dt><dd>The span between the largest and smallest signal a system records; SQNR \(\approx 6.02\,Q\) dB, about 96 dB at 16 bits.</dd></div>
+        <div><dt>Signal domain</dt><dd>Time-domain features come from the waveform, frequency-domain features from the spectrum, time-frequency features from spectrogram-like representations.</dd></div>
+        <div><dt>Feature engineering</dt><dd>Choosing features by hand for traditional ML. Deep learning replaces it with automatic feature extraction.</dd></div>
+        <div><dt>Frame size \(K\)</dt><dd>Samples per frame, usually a power of 2 (256 to 8,192); a frame lasts \(d_f = K/s_r\).</dd></div>
+        <div><dt>Hop length \(H\)</dt><dd>Samples between the starts of consecutive frames. \(H &lt; K\) makes frames overlap.</dd></div>
+        <div><dt>Spectral leakage</dt><dd>Spurious frequency components caused by the jump at the ends of a frame that is not a whole number of periods.</dd></div>
+        <div><dt>Hann window</dt><dd>\(w(k) = 0.5\,(1 - \cos(2\pi k/(K-1)))\); multiplied into a frame before the FT to taper its ends to zero.</dd></div>
+        <div><dt>Aggregation</dt><dd>Summarizing per-frame features over the whole sound with the mean, median, sum or a GMM.</dd></div>
+      </dl>
+    </section>
+
+    <section id="test">
+      <div class="sec-head"><h2>Test yourself</h2></div>
+      <div class="quiz">
+        <details><summary><span class="q">Q1</span><span>A recording uses \(s_r = 22{,}050\) Hz. What is its Nyquist frequency, and where would a 15 kHz component end up if nothing filtered it out first?</span><span class="tog"></span></summary>
+          <p>\(f_N = 22{,}050 / 2 = 11{,}025\) Hz. 15 kHz lies above it, so it aliases down to \(22{,}050 - 15{,}000 = 7{,}050\) Hz. The anti-aliasing low-pass filter in the ADC is there to remove it before sampling.</p></details>
+        <details><summary><span class="q">Q2</span><span>Using the video's formula, how much memory does one minute of mono audio at 48 kHz and 24 bits take?</span><span class="tog"></span></summary>
+          <p>\(24 \cdot 48{,}000 = 1{,}152{,}000\) bits per second. Divide by \(1{,}048{,}576\) (1.099 megabits per second), then by 8 (0.137 megabytes per second), then multiply by 60: about 8.24 MB.</p></details>
+        <details><summary><span class="q">Q3</span><span>Roughly what SQNR do 8-bit and 24-bit quantization give, and how many amplitude levels does each have?</span><span class="tog"></span></summary>
+          <p>8 bits: \(6.02 \cdot 8 \approx 48\) dB with \(2^8 = 256\) levels. 24 bits: \(6.02 \cdot 24 \approx 144\) dB with \(2^{24} = 16{,}777{,}216\) levels.</p></details>
+        <details><summary><span class="q">Q4</span><span>How long is a frame of 2,048 samples at a sampling rate of 22,050 Hz? Is it long enough to be perceivable?</span><span class="tog"></span></summary>
+          <p>\(d_f = 2{,}048 / 22{,}050 \approx 0.0929\) s \(= 92.9\) ms. That is well above the ear's resolution of about 10 ms.</p></details>
+        <details><summary><span class="q">Q5</span><span>A 10 s clip at 22,050 Hz is cut into frames with \(K = 2{,}048\) and \(H = 512\). How many complete frames are there, and how much do neighbouring frames overlap?</span><span class="tog"></span></summary>
+          <p>\(N = 220{,}500\) samples, so \(1 + \lfloor (220{,}500 - 2{,}048)/512 \rfloor = 1 + \lfloor 426.7 \rfloor = 427\) frames. Each frame shares \(K - H = 1{,}536\) samples (75%) with the next. (With librosa's default padding it would be \(1 + \lfloor 220{,}500/512 \rfloor = 431\).)</p></details>
+        <details><summary><span class="q">Q6</span><span>Why are frame sizes usually a power of 2?</span><span class="tog"></span></summary>
+          <p>Speed. Each frame goes through the fast Fourier transform, which runs much faster when the number of samples is a power of 2.</p></details>
+        <details><summary><span class="q">Q7</span><span>Why window a frame before the Fourier transform, and why does windowing then force overlapping frames?</span><span class="tog"></span></summary>
+          <p>A frame rarely holds a whole number of periods, so its ends are discontinuous and the transform shows false high-frequency components (spectral leakage). The Hann window tapers both ends to zero, removing the jump. But it also throws away the signal near each frame's edges, so frames must overlap (hop length \(H &lt; K\)) for that part of the signal to sit near the middle of a neighbouring frame.</p></details>
+        <details><summary><span class="q">Q8</span><span>Place the zero-crossing rate under four of the categorization strategies: level of abstraction, temporal scope, signal domain and ML approach.</span><span class="tog"></span></summary>
+          <p>Low-level (a statistic a machine reads easily, on the slide's low-level list); instantaneous when computed per frame, or global once aggregated; time domain, since it comes straight from the waveform; and a typical hand-picked input for traditional ML, as in the car-engine example.</p></details>
+      </div>
+    </section>
+
+    <!-- PAGER:START --><nav class="pager" aria-label="Previous and next part"><a href="asp-01.html"><span class="dir">← Part 1</span><span class="nm">Sound, waveforms, intensity, loudness and timbre</span></a><a class="next" href="asp-03.html"><span class="dir">Part 3 →</span><span class="nm">Time-domain features: amplitude envelope, RMS energy, zero-crossing rate</span></a></nav><!-- PAGER:END -->
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="foot-inner gutter">Written from the YouTube auto-generated captions of Valerio Velardo's videos in <i>Audio Signal Processing for Machine Learning</i>, with the slides and notebooks from the course's GitHub repository (MIT licence). Timestamp links open the video at that moment. Charts marked synthetic use data generated for these notes. Not affiliated with Valerio Velardo or IIT Madras.</div>
+</footer>
+
+<script src="notes.js"></script>
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const fmt = v => Math.round(v).toLocaleString('en-US');
+  const pts = arr => arr.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+
+  /* ---------- Aliasing at 8,000 Hz ---------- */
+  (() => {
+    const svg = document.getElementById('alias-svg'); if (!svg) return;
+    const SR = 8000, FN = SR / 2, NSAMP = 24, TMAX = NSAMP / SR, FMAX = 12000;
+    const tx0 = 56, tx1 = 620, ty = 112, tA = 66;
+    const tX = t => tx0 + (tx1 - tx0) * t / TMAX, tY = v => ty - tA * v;
+    const bx0 = 56, bx1 = 620, byZero = 382, byTop = 262;
+    const bX = fr => bx0 + (bx1 - bx0) * fr / FMAX, bY = fr => byZero - (byZero - byTop) * fr / FN;
+
+    mk('text', { x: tx0, y: 24, class: 'c-title' }, svg).textContent = '3 ms of the tone, sampled at 8,000 Hz';
+    mk('line', { x1: tx0, x2: tx1, y1: ty, y2: ty, class: 'c-axis' }, svg);
+    for (let ms = 0; ms <= 3; ms++) {
+      mk('line', { x1: tX(ms / 1000), x2: tX(ms / 1000), y1: ty - tA - 6, y2: ty + tA + 6, class: 'c-faint' }, svg);
+      mk('text', { x: tX(ms / 1000), y: ty + tA + 20, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = ms + ' ms';
+    }
+    const cont = mk('polyline', { class: 'c-line', style: 'fill: none; stroke-width: 1.1; opacity: .55' }, svg);
+    const recon = mk('polyline', { class: 'c-user', style: 'fill: none; stroke-width: 2.2' }, svg);
+    const gStem = mk('g', { class: 'c-grid' }, svg), gDot = mk('g', { class: 'c-dots' }, svg);
+    const stems = [], dots = [];
+    for (let n = 0; n <= NSAMP; n++) { stems.push(mk('line', {}, gStem)); dots.push(mk('circle', { r: 3.6 }, gDot)); }
+
+    mk('text', { x: bx0, y: 232, class: 'c-title' }, svg).textContent = 'Frequency rebuilt from the samples, for every input frequency';
+    const g2 = mk('g', { class: 'c-grid' }, svg);
+    for (let fr = 0; fr <= FMAX; fr += 2000) {
+      mk('line', { x1: bX(fr), x2: bX(fr), y1: byZero, y2: byTop - 6 }, g2);
+      mk('text', { x: bX(fr), y: byZero + 16, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = fr === 0 ? '0' : (fr / 1000) + 'k';
+    }
+    for (let fr = 0; fr <= FN; fr += 2000) {
+      mk('line', { x1: bx0, x2: bx1, y1: bY(fr), y2: bY(fr) }, g2);
+      mk('text', { x: bx0 - 6, y: bY(fr) + 4, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = fr === 0 ? '0' : (fr / 1000) + 'k';
+    }
+    mk('line', { x1: bx0, x2: bx1, y1: byZero, y2: byZero, class: 'c-axis' }, svg);
+    mk('line', { x1: bx0, x2: bx0, y1: byZero, y2: byTop - 6, class: 'c-axis' }, svg);
+    [[FN, 'Nyquist frequency'], [SR, 'sampling rate']].forEach(([fr, lab]) => {
+      mk('line', { x1: bX(fr), x2: bX(fr), y1: byZero, y2: byTop - 6, class: 'c-err', style: 'stroke: var(--ink-2); stroke-width: 1.2' }, svg);
+      mk('text', { x: bX(fr) + 5, y: byTop - 10, class: 'c-note' }, svg).textContent = lab;
+    });
+    mk('polyline', { points: pts([[bX(0), bY(0)], [bX(FN), bY(FN)], [bX(SR), bY(0)], [bX(FMAX), bY(FN)]]), class: 'c-line', style: 'fill: none' }, svg);
+    mk('text', { x: bx1, y: byZero + 32, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'input frequency f (Hz)';
+    const guideV = mk('line', { class: 'c-err' }, svg), guideH = mk('line', { class: 'c-err' }, svg);
+    const mark = mk('circle', { r: 6, class: 'c-pt-hi' }, svg);
+    const markLbl = mk('text', { class: 'c-lbl' }, svg);
+
+    const slider = document.getElementById('alias-f'), out = document.getElementById('alias-f-out');
+    const faOut = document.getElementById('alias-fa'), status = document.getElementById('alias-status');
+    const btnIn = document.getElementById('alias-play-in'), btnOut = document.getElementById('alias-play-out');
+    const labelIn = btnIn.textContent, labelOut = btnOut.textContent;
+    let f = parseFloat(slider.value), fa = 0;
+
+    const draw = () => {
+      fa = Math.abs(f - SR * Math.round(f / SR));
+      const c = [], r = [];
+      for (let i = 0; i <= 1200; i++) { const t = TMAX * i / 1200; c.push([tX(t), tY(Math.cos(2 * Math.PI * f * t))]); r.push([tX(t), tY(Math.cos(2 * Math.PI * fa * t))]); }
+      cont.setAttribute('points', pts(c)); recon.setAttribute('points', pts(r));
+      for (let n = 0; n <= NSAMP; n++) {
+        const t = n / SR, v = Math.cos(2 * Math.PI * f * t);
+        stems[n].setAttribute('x1', tX(t)); stems[n].setAttribute('x2', tX(t)); stems[n].setAttribute('y1', ty); stems[n].setAttribute('y2', tY(v));
+        dots[n].setAttribute('cx', tX(t)); dots[n].setAttribute('cy', tY(v));
+      }
+      const mx = bX(f), my = bY(fa);
+      guideV.setAttribute('x1', mx); guideV.setAttribute('x2', mx); guideV.setAttribute('y1', byZero); guideV.setAttribute('y2', my);
+      guideH.setAttribute('x1', bx0); guideH.setAttribute('x2', mx); guideH.setAttribute('y1', my); guideH.setAttribute('y2', my);
+      mark.setAttribute('cx', mx); mark.setAttribute('cy', my);
+      const right = mx > bx1 - 110;
+      markLbl.setAttribute('x', right ? mx - 10 : mx + 10); markLbl.setAttribute('y', my - 10); markLbl.setAttribute('text-anchor', right ? 'end' : 'start');
+      markLbl.textContent = fmt(fa) + ' Hz';
+      out.textContent = fmt(f) + ' Hz'; faOut.textContent = fmt(fa) + ' Hz';
+      if (f < FN) status.textContent = `Below the Nyquist frequency: the samples rebuild the same ${fmt(f)} Hz tone.`;
+      else if (f === FN) status.textContent = 'Exactly at the Nyquist frequency: two samples per cycle, the limit.';
+      else if (fa === 0) status.textContent = `Every sample lands on the same value: ${fmt(f)} Hz aliases all the way down to 0 Hz.`;
+      else status.textContent = `Above the Nyquist frequency: these samples are exactly those of a ${fmt(fa)} Hz tone, so ${fmt(f)} Hz aliases to ${fmt(fa)} Hz.`;
+      if (playing) playing.osc.frequency.setValueAtTime(Math.max(playing.mode === 'in' ? f : fa, 1), playing.ctx.currentTime);
+    };
+
+    let ctx = null, playing = null, timer = 0;
+    const stop = () => {
+      clearTimeout(timer);
+      if (playing) {
+        const p = playing, t = p.ctx.currentTime;
+        p.gain.gain.cancelScheduledValues(t); p.gain.gain.setValueAtTime(p.gain.gain.value, t); p.gain.gain.linearRampToValueAtTime(0, t + 0.04);
+        p.osc.stop(t + 0.06);
+        playing = null;
+      }
+      btnIn.textContent = labelIn; btnOut.textContent = labelOut;
+    };
+    const play = mode => {
+      const again = playing && playing.mode === mode;
+      stop();
+      if (again) return;
+      const fr = mode === 'in' ? f : fa;
+      if (fr < 20) { status.textContent = '0 Hz is a constant value: there is nothing to hear.'; return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { status.textContent = 'This browser cannot play audio.'; return; }
+      ctx = ctx || new AC();
+      if (ctx.state === 'suspended') ctx.resume();
+      const osc = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime;
+      osc.type = 'sine'; osc.frequency.setValueAtTime(fr, t);
+      gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(0.1, t + 0.04);
+      osc.connect(gain); gain.connect(ctx.destination); osc.start(t);
+      playing = { mode, osc, gain, ctx };
+      (mode === 'in' ? btnIn : btnOut).textContent = 'Stop';
+      timer = setTimeout(stop, 1500);
+    };
+
+    draw();
+    slider.addEventListener('input', () => { f = parseFloat(slider.value); draw(); });
+    btnIn.addEventListener('click', () => play('in'));
+    btnOut.addEventListener('click', () => play('out'));
+  })();
+
+  /* ---------- Spectral leakage and the Hann window ---------- */
+  (() => {
+    const svg = document.getElementById('leak-svg'); if (!svg) return;
+    const K = 64, SR = 6400, DF = SR / K, M = K / 2, EXTRA = 16, DBMIN = -80;
+    const x0 = 56, x1 = 620, yc = 108, A = 64;
+    const sX = k => x0 + (x1 - x0) * k / (K + EXTRA - 1), sY = v => yc - A * v;
+    const fx0 = 76, fx1 = 616, fyTop = 262, fyBot = 392;
+    const fX = m => fx0 + (fx1 - fx0) * m / M, dY = db => fyTop + (fyBot - fyTop) * (db / DBMIN);
+    const hann = Array.from({ length: K }, (_, k) => 0.5 * (1 - Math.cos(2 * Math.PI * k / (K - 1))));
+
+    mk('text', { x: x0, y: 24, class: 'c-title' }, svg).textContent = 'One frame of K = 64 samples, then its start again';
+    mk('rect', { x: sX(-0.5), y: yc - A - 8, width: sX(K - 0.5) - sX(-0.5), height: 2 * A + 16, style: 'fill: var(--accent-soft); opacity: .45' }, svg);
+    mk('line', { x1: x0 - 4, x2: x1 + 4, y1: yc, y2: yc, class: 'c-axis' }, svg);
+    const seamX = sX(K - 0.5);
+    mk('line', { x1: seamX, x2: seamX, y1: yc - A - 12, y2: yc + A + 12, class: 'c-err', style: 'stroke: var(--ink-2); stroke-width: 1.2' }, svg);
+    mk('text', { x: seamX + 6, y: yc - A - 2, class: 'c-note' }, svg).textContent = 'seam';
+    mk('text', { x: sX(0), y: yc + A + 24, class: 'c-tick' }, svg).textContent = 'k = 0';
+    mk('text', { x: sX(K - 1), y: yc + A + 24, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'k = 63';
+    mk('text', { x: sX(K + EXTRA - 1), y: yc + A + 24, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'repeat';
+    const winLine = mk('polyline', { class: 'c-err', style: 'fill: none' }, svg);
+    const repLine = mk('polyline', { class: 'c-faint', style: 'fill: none; stroke-width: 1.4' }, svg);
+    const frameLine = mk('polyline', { class: 'c-line', style: 'fill: none; stroke-width: 1.2' }, svg);
+    const jump = mk('line', { class: 'c-user' }, svg);
+    const gDot = mk('g', { class: 'c-dots' }, svg), gRep = mk('g', {}, svg);
+    const dots = Array.from({ length: K }, () => mk('circle', { r: 2.6 }, gDot));
+    const reps = Array.from({ length: EXTRA }, () => mk('circle', { r: 2.4, class: 'c-proxy', style: 'stroke: var(--muted); stroke-width: 1.2' }, gRep));
+
+    mk('text', { x: 56, y: fyTop - 34, class: 'c-title' }, svg).textContent = 'Magnitude spectrum of the frame (dB, relative to the peak)';
+    const g2 = mk('g', { class: 'c-grid' }, svg);
+    for (let db = 0; db >= DBMIN; db -= 20) {
+      mk('line', { x1: fx0 - 10, x2: fx1 + 10, y1: dY(db), y2: dY(db) }, g2);
+      mk('text', { x: fx0 - 16, y: dY(db) + 4, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = db === 0 ? '0' : '−' + Math.abs(db);
+    }
+    for (let m = 0; m <= M; m += 5) mk('text', { x: fX(m), y: fyBot + 16, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = m === 0 ? '0' : fmt(m * DF);
+    mk('text', { x: fx1 + 12, y: fyBot + 30, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'frequency (Hz)';
+    mk('line', { x1: fx0 - 10, x2: fx1 + 10, y1: fyBot, y2: fyBot, class: 'c-axis' }, svg);
+    const fLine = mk('line', { class: 'c-err', style: 'stroke: var(--ink); stroke-width: 1.2' }, svg);
+    const fLbl = mk('text', { class: 'c-note', 'text-anchor': 'middle' }, svg);
+    const bw = (fx1 - fx0) / M * 0.62;
+    const bars = Array.from({ length: M + 1 }, () => mk('rect', { width: bw, style: 'fill: var(--accent)' }, svg));
+
+    const slider = document.getElementById('leak-f'), out = document.getElementById('leak-f-out');
+    const win = document.getElementById('leak-win'), snap = document.getElementById('leak-snap');
+    const perOut = document.getElementById('leak-per'), rOut = document.getElementById('leak-rect'), hOut = document.getElementById('leak-hann'), status = document.getElementById('leak-status');
+    let f = parseFloat(slider.value);
+
+    const spectrum = s => {
+      const mag = [];
+      for (let m = 0; m <= M; m++) { let re = 0, im = 0; for (let k = 0; k < K; k++) { const a = -2 * Math.PI * k * m / K; re += s[k] * Math.cos(a); im += s[k] * Math.sin(a); } mag.push(Math.hypot(re, im)); }
+      return mag;
+    };
+    const leak = mag => { const c = f / DF; let far = 0, tot = 0; mag.forEach((v, m) => { const e = v * v; tot += e; if (Math.abs(m - c) > 2) far += e; }); return 100 * far / tot; };
+    const pct = p => p < 1e-6 ? '0%' : p < 0.01 ? '< 0.01%' : (p < 1 ? p.toFixed(2) : p.toFixed(1)) + '%';
+
+    const draw = () => {
+      const on = win.checked;
+      const raw = Array.from({ length: K }, (_, k) => Math.cos(2 * Math.PI * f * k / SR));
+      const sw = raw.map((v, k) => v * hann[k]);
+      const s = on ? sw : raw;
+      const frame = s.map((v, k) => [sX(k), sY(v)]);
+      const rep = Array.from({ length: EXTRA }, (_, j) => [sX(K + j), sY(s[j])]);
+      frameLine.setAttribute('points', pts(frame));
+      repLine.setAttribute('points', pts([frame[K - 1]].concat(rep)));
+      frame.forEach((p, k) => { dots[k].setAttribute('cx', p[0]); dots[k].setAttribute('cy', p[1]); });
+      rep.forEach((p, j) => { reps[j].setAttribute('cx', p[0]); reps[j].setAttribute('cy', p[1]); });
+      jump.setAttribute('x1', sX(K - 1)); jump.setAttribute('y1', sY(s[K - 1])); jump.setAttribute('x2', sX(K)); jump.setAttribute('y2', sY(s[0]));
+      winLine.setAttribute('points', on ? pts(Array.from({ length: K + EXTRA }, (_, k) => [sX(k), sY(hann[k % K])])) : '');
+
+      const magR = spectrum(raw), magH = spectrum(sw), mag = on ? magH : magR;
+      const mx = Math.max(...mag);
+      mag.forEach((v, m) => { const db = Math.max(DBMIN, 20 * Math.log10(v / mx + 1e-12)); const y = dY(db); bars[m].setAttribute('x', fX(m) - bw / 2); bars[m].setAttribute('y', y); bars[m].setAttribute('height', Math.max(0, fyBot - y)); });
+      const c = f / DF;
+      fLine.setAttribute('x1', fX(c)); fLine.setAttribute('x2', fX(c)); fLine.setAttribute('y1', fyTop - 12); fLine.setAttribute('y2', fyBot);
+      fLbl.setAttribute('x', fX(c)); fLbl.setAttribute('y', fyTop - 16); fLbl.textContent = 'f';
+
+      const per = f * K / SR, whole = Math.abs(per - Math.round(per)) < 1e-6;
+      const lr = leak(magR), lh = leak(magH);
+      out.textContent = fmt(f) + ' Hz'; perOut.textContent = per.toFixed(2); rOut.textContent = pct(lr); hOut.textContent = pct(lh);
+      rOut.classList.toggle('mine', !on); hOut.classList.toggle('mine', on);
+      if (!on && whole) status.textContent = 'A whole number of periods: the frame joins its own start smoothly, so all the energy sits in one bin.';
+      else if (!on) status.textContent = `${per.toFixed(2)} periods: the frame does not join its start, and the jump spreads ${pct(lr)} of the energy across the spectrum. That is spectral leakage.`;
+      else if (whole) status.textContent = 'Hann window on a whole number of periods: the peak spreads over its neighbouring bins, but almost nothing leaks further.';
+      else status.textContent = `Hann window: both ends taper to zero, the jump disappears and leakage falls from ${pct(lr)} to ${pct(lh)}.`;
+    };
+    draw();
+    slider.addEventListener('input', () => { f = parseFloat(slider.value); draw(); });
+    win.addEventListener('change', draw);
+    snap.addEventListener('click', () => { f = Math.min(1500, Math.max(200, Math.round(f / DF) * DF)); slider.value = f; draw(); });
+  })();
+})();
+</script>
+</body>
+</html>

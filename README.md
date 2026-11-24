@@ -10,9 +10,13 @@ Written from the lecture transcripts. Not an official IIT Madras resource.
 | --- | --- |
 | `index.html` | Hub page with the course map |
 | `part-01.html` … `part-18.html` | One page per part |
+| `krish-ml-01.html` … `krish-ml-08.html` | Extra: notes on Krish Naik's *Complete Machine Learning in 6 Hours* video |
+| `asp-01.html` … `asp-09.html` | Extra: notes on Valerio Velardo's *Audio Signal Processing for Machine Learning* course (23 videos) |
 | `notes.css`, `notes.js` | Styles and behaviour shared by every page |
 | `theme.js` | Light/dark theme switch (button in the top-right corner; remembers your choice) |
 | `scripts/sync_nav.py` | Regenerates the course map and prev/next links |
+| `scripts/sync_extra.py` | The same for the extra series (called by `sync_nav.py`) |
+| `scripts/check_page.py` | Sanity-checks a page (tags, scripts, ids, colours, MathJax, timestamps) |
 
 It is a plain static site: no build step, no dependencies. Maths is rendered by MathJax from a CDN.
 

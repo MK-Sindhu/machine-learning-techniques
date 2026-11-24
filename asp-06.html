@@ -1,0 +1,1261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Part 6 · Short-time Fourier transform and spectrograms · Audio for ML · MLT Notes</title>
+<meta name="description" content="Notes on Valerio Velardo's Audio Signal Processing for Machine Learning, Part 6: videos 15 and 16 on the short-time Fourier transform (frames, windowing, hop size, output shape, the time–frequency trade-off) and on extracting linear, log-amplitude and log-frequency spectrograms with librosa.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232647C9%22/%3E%3Cpath d=%22M7 23 L13 9 L16 17 L19 9 L25 23%22 fill=%22none%22 stroke=%22white%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="notes.css">
+<script src="theme.js"></script>
+<script>
+window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner gutter">
+    <!-- PARTNAV:START --><nav class="partnav" aria-label="Parts"><a href="index.html#audio">All notes</a><span class="sep">/</span><span>Audio for ML · Part 6 of 9</span><span class="sep">·</span><a href="asp-05.html">← Part 5</a><span class="sep">·</span><a href="asp-07.html">Part 7 →</a></nav><!-- PARTNAV:END -->
+    <div class="eyebrow">Valerio Velardo · Audio Signal Processing for ML</div>
+    <h1>The short-time Fourier transform and the spectrogram</h1>
+    <p class="lede">The DFT says which frequencies a sound contains but not when they occur, so the short-time Fourier transform takes a DFT of each short, windowed frame, and the squared magnitude of the result is the spectrogram. The Python video then extracts spectrograms with librosa and shows why amplitude and frequency both read better on a log scale.</p>
+    <div class="meta">
+      <span><b>Part 6</b> of 9</span>
+      <span>Teacher <b>Valerio Velardo</b></span>
+      <span>Videos <b>V15–V16</b></span>
+      <span>About <b>58 min</b> of video</span>
+    </div>
+    <div class="watch">
+      <a class="btn solid" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · Short-time Fourier transform</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · Spectrograms in Python</a>
+    </div>
+  </div>
+</header>
+
+<div class="page gutter">
+  <nav class="toc" aria-label="Contents">
+    <div>
+      <h4>V15 · Short-time Fourier transform</h4>
+      <ul>
+        <li><a href="#still-image">From still image to video</a></li>
+        <li><a href="#windowing">Windowing</a></li>
+        <li><a href="#overlap">Overlapping frames</a></li>
+        <li><a href="#dft-to-stft">From DFT to STFT</a></li>
+        <li><a href="#outputs">What comes out</a></li>
+        <li><a href="#frame-size">Frame size and the trade-off</a></li>
+        <li><a href="#hop-window">Hop size and window</a></li>
+        <li><a href="#spectrogram">The spectrogram</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V16 · Spectrograms in Python</h4>
+      <ul>
+        <li><a href="#setup">Imports and audio files</a></li>
+        <li><a href="#librosa-stft">Extracting the STFT</a></li>
+        <li><a href="#power-spec">Calculating the spectrogram</a></li>
+        <li><a href="#plot">Plotting it</a></li>
+        <li><a href="#log-amplitude">Log amplitude</a></li>
+        <li><a href="#log-frequency">Log frequency</a></li>
+        <li><a href="#genres">Three genres</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Revision</h4>
+      <ul>
+        <li><a href="#terms">Key terms</a></li>
+        <li><a href="#test">Test yourself</a></li>
+        <li><a href="index.html#audio">All notes</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <div class="glance" id="glance">
+      <h2>At a glance</h2>
+      <ul>
+        <li>The DFT averages over the whole signal: we know <b>what</b> frequencies are present, not <b>when</b>. The <dfn>short-time Fourier transform</dfn> (STFT) cuts the signal into short, overlapping, windowed <b>frames</b> and takes a DFT of each one.</li>
+        <li>\(S(m,k)\) is the DFT of windowed frame \(m\): \(\sum_{n} x(n+mH)\,w(n)\,e^{-i2\pi nk/N}\). Here \(m\) is the frame (time), \(k\) the frequency bin, \(H\) the hop size, \(w\) the window and \(N\) the frame size.</li>
+        <li>The output is a complex matrix of shape \(\big(\tfrac{K}{2}+1,\ \tfrac{\text{samples}-K}{H}+1\big)\) for frame size \(K\). Example: 10,000 samples, \(K = 1000\), \(H = 500\) give \((501, 19)\).</li>
+        <li>Three parameters: the <b>frame size</b> (a power of 2; bigger means finer frequency but coarser time), the <b>hop size</b>, and the <b>window</b> (almost always Hann).</li>
+        <li>The <dfn>spectrogram</dfn> is \(Y(m,k) = |S(m,k)|^2\) drawn as a heat map. In librosa: <code>stft</code>, then <code>np.abs(...) ** 2</code>, then <code>power_to_db</code>, then <code>specshow</code> with <code>y_axis="log"</code>.</li>
+      </ul>
+    </div>
+
+    <!-- ============ V15 ============ -->
+    <section id="still-image">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=70s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 1:10</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=134s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 2:14 what, not when</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=197s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 3:17 frames</a>
+        </div>
+        <h2>From a still image to a video</h2>
+      </div>
+      <p>The short-time Fourier transform matters because it gives us spectrograms, and spectrograms are probably the most important feature fed to deep-learning audio models. The starting point is the discrete Fourier transform from <a href="asp-05.html">Part 5</a>:</p>
+      <div class="eq">\[ \hat{x}(k/N) = \sum_{n=0}^{N-1} x(n)\cdot e^{-i 2\pi n \frac{k}{N}} \]</div>
+      <p>Only the high-level picture is needed here. Start from a waveform in the time domain, apply the DFT, and you get back how strongly each frequency component is present in the signal, usually drawn as a magnitude spectrum.</p>
+      <p>Valerio calls that spectrum a <b>still image</b>. It is one picture that averages each frequency's presence over the whole duration of the signal. We learn which frequencies are there, but every one of them is averaged over the entire signal, so we cannot tell when it is strong and when it is weak.</p>
+      <p class="rule-of-thumb">With the DFT we know what is in the signal. We don't know when.</p>
+      <p>For audio this is a real problem. Audio is very dynamic, and what we usually care about is how the frequency components evolve over time. The short-time Fourier transform moves us from a still image to a video.</p>
+      <p>The idea: do not take one Fourier transform of the whole signal. Cut the signal into small segments, called <dfn>frames</dfn>, and apply a DFT to each frame. Take the first frame, run the DFT on just its samples and get a magnitude spectrum. Slide to the next frame and do the same, then the third, and so on until the end of the signal.</p>
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 292" role="img" aria-label="Left: a waveform of three notes and the DFT of the whole signal, which shows three peaks with no information about when each note plays. Right: the same waveform cut into three frames, each with its own DFT; each frame shows only the note playing in it.">
+          <defs><marker id="asp06-ah1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <text class="d-h" x="20" y="20">DFT of the whole signal</text>
+          <path d="M20.5 62 L21.5 58.9 L22.5 52.5 L23.5 49.7 L24.5 46.8 L25.5 42 L26.5 42 L27.5 42.5 L28.5 42.5 L29.5 42.6 L30.5 43.2 L31.5 43.2 L32.5 43.4 L33.5 43.9 L34.5 43.9 L35.5 44.3 L36.5 44.5 L37.5 44.7 L38.5 45.1 L39.5 45.2 L40.5 45.5 L41.5 45.7 L42.5 45.7 L43.5 46.3 L44.5 46.3 L45.5 46.4 L46.5 46.9 L47.5 46.9 L48.5 47.1 L49.5 47.4 L50.5 47.5 L51.5 47.8 L52.5 47.9 L53.5 48.2 L54.5 48.4 L55.5 48.4 L56.5 48.9 L57.5 49 L58.5 49 L59.5 49.4 L60.5 49.4 L61.5 49.6 L62.5 49.9 L63.5 49.9 L64.5 50.2 L65.5 50.4 L66.5 50.5 L67.5 50.8 L68.5 50.8 L69.5 51.1 L70.5 51.3 L71.5 51.3 L72.5 51.7 L73.5 51.7 L74.5 51.7 L75.5 52.1 L76.5 52.1 L77.5 52.2 L78.5 52.5 L79.5 52.5 L80.5 52.8 L81.5 52.9 L82.5 53 L83.5 53.3 L84.5 53.3 L85.5 53.6 L86.5 53.6 L87.5 53.6 L88.5 54 L89.5 54 L90.5 54 L91.5 54.3 L92.5 54.3 L93.5 54.5 L94.5 54.7 L95.5 54.7 L96.5 55 L97.5 55 L98.5 55.2 L99.5 55.3 L100.5 55.3 L101.5 55.6 L102.5 55.6 L103.5 55.6 L104.5 55.9 L105.5 55.9 L106.5 56 L107.5 56.2 L108.5 56.2 L109.5 56.4 L110.5 56.5 L111.5 56.6 L112.5 56.8 L113.5 56.8 L114.5 57.3 L115.5 58.5 L116.5 59.6 L117.5 62 L118.5 63.2 L119.5 64.3 L120.5 61.9 L121.5 58.5 L122.5 54.8 L123.5 51.5 L124.5 48.5 L125.5 45.6 L126.5 45.6 L127.5 45.8 L128.5 46.1 L129.5 46.1 L130.5 46.7 L131.5 46.7 L132.5 47 L133.5 47.2 L134.5 47.2 L135.5 47.7 L136.5 47.7 L137.5 48.1 L138.5 48.2 L139.5 48.3 L140.5 48.7 L141.5 48.7 L142.5 49.2 L143.5 49.1 L144.5 49.1 L145.5 49.6 L146.5 49.6 L147.5 49.7 L148.5 50 L149.5 50 L150.5 50.5 L151.5 50.5 L152.5 50.7 L153.5 50.9 L154.5 50.9 L155.5 51.3 L156.5 51.3 L157.5 51.6 L158.5 51.7 L159.5 51.7 L160.5 52.1 L161.5 52.1 L162.5 52.4 L163.5 52.5 L164.5 52.5 L165.5 52.8 L166.5 52.8 L167.5 53.2 L168.5 53.2 L169.5 53.2 L170.5 53.5 L171.5 53.5 L172.5 53.7 L173.5 53.9 L174.5 53.9 L175.5 54.2 L176.5 54.2 L177.5 54.4 L178.5 54.5 L179.5 54.5 L180.5 54.8 L181.5 54.8 L182.5 55 L183.5 55.1 L184.5 55.2 L185.5 55.4 L186.5 55.4 L187.5 55.7 L188.5 55.7 L189.5 55.8 L190.5 56 L191.5 56 L192.5 56.3 L193.5 56.3 L194.5 56.3 L195.5 56.5 L196.5 56.5 L197.5 56.6 L198.5 56.8 L199.5 56.8 L200.5 57 L201.5 57 L202.5 57.2 L203.5 57.3 L204.5 57.3 L205.5 57.5 L206.5 57.5 L207.5 57.7 L208.5 57.8 L209.5 57.8 L210.5 58 L211.5 58 L212.5 58.2 L213.5 58.2 L214.5 58.2 L215.5 59.9 L216.5 61 L217.5 62.3 L218.5 63.1 L219.5 64.3 L220.5 62.3 L221.5 60.2 L222.5 56.9 L223.5 53.7 L224.5 52 L225.5 49.4 L226.5 49.3 L227.5 49.3 L228.5 49.6 L229.5 49.8 L230.5 49.8 L231.5 50 L232.5 50.3 L233.5 50.5 L234.5 50.6 L235.5 50.7 L236.5 50.9 L237.5 51.1 L238.5 51.4 L239.5 51.5 L240.5 51.6 L241.5 51.8 L242.5 52 L243.5 52 L244.5 52.2 L245.5 52.4 L246.5 52.4 L247.5 52.6 L248.5 52.8 L249.5 53 L250.5 53.2 L251.5 53.2 L252.5 53.4 L253.5 53.5 L254.5 53.7 L255.5 53.9 L256.5 53.9 L257.5 54.1 L258.5 54.2 L259.5 54.2 L260.5 54.4 L261.5 54.6 L262.5 54.7 L263.5 54.8 L264.5 54.9 L265.5 55 L266.5 55.2 L267.5 55.4 L268.5 55.4 L269.5 55.5 L270.5 55.7 L271.5 55.8 L272.5 55.8 L273.5 56 L274.5 56.1 L275.5 56.1 L276.5 56.3 L277.5 56.4 L278.5 56.5 L279.5 56.7 L280.5 56.7 L281.5 56.8 L282.5 56.9 L283.5 57.1 L284.5 57.2 L285.5 57.2 L286.5 57.3 L287.5 57.3 L288.5 57.4 L289.5 57.6 L290.5 57.7 L291.5 57.8 L292.5 57.8 L293.5 57.9 L294.5 58 L295.5 58.2 L296.5 58.3 L297.5 58.3 L298.5 58.4 L299.5 58.5 L300.5 58.5 L301.5 58.6 L302.5 58.7 L303.5 58.8 L304.5 58.8 L305.5 58.9 L306.5 59 L307.5 59.1 L308.5 59.2 L309.5 59.3 L310.5 59.3 L311.5 59.4 L312.5 59.5 L313.5 59.5 L314.5 59.6 L315.5 60.7 L316.5 61.4 L317.5 62.7 L318.5 63.9 L319.5 64.7 L319.5 67.1 L318.5 68.3 L317.5 69.5 L316.5 70.3 L315.5 71.6 L314.5 72.1 L313.5 72.4 L312.5 72.5 L311.5 72.6 L310.5 72.6 L309.5 72.7 L308.5 72.8 L307.5 72.9 L306.5 73 L305.5 73 L304.5 73.1 L303.5 73.2 L302.5 73.3 L301.5 73.3 L300.5 73.4 L299.5 73.5 L298.5 73.5 L297.5 73.7 L296.5 73.8 L295.5 73.9 L294.5 73.9 L293.5 74 L292.5 74.1 L291.5 74.3 L290.5 74.4 L289.5 74.4 L288.5 74.4 L287.5 74.6 L286.5 74.8 L285.5 74.8 L284.5 74.9 L283.5 75 L282.5 75 L281.5 75.1 L280.5 75.3 L279.5 75.4 L278.5 75.5 L277.5 75.6 L276.5 75.7 L275.5 75.8 L274.5 76 L273.5 76.1 L272.5 76.1 L271.5 76.2 L270.5 76.4 L269.5 76.4 L268.5 76.6 L267.5 76.7 L266.5 76.8 L265.5 76.9 L264.5 77 L263.5 77.2 L262.5 77.4 L261.5 77.5 L260.5 77.6 L259.5 77.6 L258.5 77.9 L257.5 78.1 L256.5 78.1 L255.5 78.2 L254.5 78.3 L253.5 78.4 L252.5 78.6 L251.5 78.8 L250.5 78.9 L249.5 79.1 L248.5 79.2 L247.5 79.3 L246.5 79.5 L245.5 79.7 L244.5 79.9 L243.5 79.9 L242.5 80.1 L241.5 80.1 L240.5 80.3 L239.5 80.6 L238.5 80.7 L237.5 80.9 L236.5 81 L235.5 81.2 L234.5 81.4 L233.5 81.6 L232.5 81.8 L231.5 81.9 L230.5 82.1 L229.5 82.3 L228.5 82.3 L227.5 82.6 L226.5 82.8 L225.5 82 L224.5 80.8 L223.5 77.7 L222.5 75.7 L221.5 72.4 L220.5 69.1 L219.5 67.4 L218.5 68.6 L217.5 70 L216.5 71.3 L215.5 72.5 L214.5 73.8 L213.5 73.8 L212.5 73.9 L211.5 74 L210.5 74 L209.5 74.3 L208.5 74.3 L207.5 74.4 L206.5 74.5 L205.5 74.5 L204.5 74.7 L203.5 74.7 L202.5 74.7 L201.5 75 L200.5 75 L199.5 75.2 L198.5 75.2 L197.5 75.3 L196.5 75.5 L195.5 75.5 L194.5 75.7 L193.5 75.7 L192.5 75.8 L191.5 76 L190.5 76 L189.5 76.3 L188.5 76.3 L187.5 76.4 L186.5 76.6 L185.5 76.6 L184.5 76.9 L183.5 76.9 L182.5 77.1 L181.5 77.2 L180.5 77.2 L179.5 77.4 L178.5 77.5 L177.5 77.5 L176.5 77.8 L175.5 77.8 L174.5 78.1 L173.5 78.1 L172.5 78.2 L171.5 78.5 L170.5 78.5 L169.5 78.8 L168.5 78.8 L167.5 79 L166.5 79.2 L165.5 79.2 L164.5 79.5 L163.5 79.5 L162.5 79.8 L161.5 79.9 L160.5 79.9 L159.5 80.3 L158.5 80.3 L157.5 80.6 L156.5 80.7 L155.5 80.7 L154.5 81 L153.5 81.1 L152.5 81.1 L151.5 81.5 L150.5 81.5 L149.5 81.9 L148.5 82 L147.5 82.1 L146.5 82.4 L145.5 82.4 L144.5 82.8 L143.5 82.9 L142.5 83.1 L141.5 83.3 L140.5 83.3 L139.5 83.8 L138.5 83.8 L137.5 84.1 L136.5 84.3 L135.5 84.3 L134.5 84.8 L133.5 84.8 L132.5 85.2 L131.5 85.4 L130.5 85.4 L129.5 85.8 L128.5 85.9 L127.5 85.9 L126.5 86.5 L125.5 86.5 L124.5 82.4 L123.5 79.8 L122.5 76.2 L121.5 72.7 L120.5 69.9 L119.5 67.2 L118.5 69.4 L117.5 70.6 L116.5 71.7 L115.5 74.2 L114.5 75.1 L113.5 75.1 L112.5 75.3 L111.5 75.4 L110.5 75.5 L109.5 75.7 L108.5 75.7 L107.5 75.9 L106.5 75.9 L105.5 76.1 L104.5 76.2 L103.5 76.2 L102.5 76.5 L101.5 76.5 L100.5 76.5 L99.5 76.7 L98.5 76.9 L97.5 76.9 L96.5 77.1 L95.5 77.2 L94.5 77.4 L93.5 77.5 L92.5 77.6 L91.5 77.8 L90.5 77.8 L89.5 78.1 L88.5 78.2 L87.5 78.2 L86.5 78.3 L85.5 78.5 L84.5 78.5 L83.5 78.8 L82.5 78.9 L81.5 79.1 L80.5 79.3 L79.5 79.3 L78.5 79.6 L77.5 79.7 L76.5 79.9 L75.5 80.1 L74.5 80.1 L73.5 80.1 L72.5 80.5 L71.5 80.5 L70.5 80.8 L69.5 80.9 L68.5 81 L67.5 81.3 L66.5 81.4 L65.5 81.7 L64.5 81.8 L63.5 82 L62.5 82.3 L61.5 82.3 L60.5 82.3 L59.5 82.8 L58.5 82.8 L57.5 82.9 L56.5 83.3 L55.5 83.3 L54.5 83.6 L53.5 83.8 L52.5 84 L51.5 84.3 L50.5 84.3 L49.5 84.7 L48.5 84.9 L47.5 84.9 L46.5 85.4 L45.5 85.4 L44.5 85.4 L43.5 86 L42.5 86 L41.5 86.3 L40.5 86.6 L39.5 86.6 L38.5 87.1 L37.5 87.2 L36.5 87.5 L35.5 87.8 L34.5 87.8 L33.5 88.4 L32.5 88.5 L31.5 88.5 L30.5 89.1 L29.5 89.1 L28.5 89.3 L27.5 89.8 L26.5 89.8 L25.5 89.4 L24.5 86.8 L23.5 82.6 L22.5 77.7 L21.5 74.8 L20.5 71.7 Z" style="fill: var(--ink-2)"/>
+          <line class="d-rule" x1="20" y1="66" x2="320" y2="66"/>
+          <text class="d-al" x="20" y="106">0 s</text><text class="d-al" x="320" y="106" text-anchor="end">1.5 s</text>
+          <line class="d-ln" x1="170" y1="96" x2="170" y2="128" marker-end="url(#asp06-ah1)"/>
+          <text class="d-s" x="178" y="118">one DFT</text>
+          <line class="d-rule" x1="20" y1="236" x2="320" y2="236"/>
+          <path class="d-ln-acc" d="M20 236 L21 236 L22 236 L23 236 L24 236 L25 236 L26 236 L27 236 L28 236 L29 236 L30 236 L31 236 L32 236 L33 236 L34 236 L35 236 L36 236 L37 236 L38 236 L39 236 L40 236 L41 236 L42 236 L43 236 L44 236 L45 236 L46 236 L47 236 L48 236 L49 236 L50 236 L51 236 L52 236 L53 236 L54 236 L55 236 L56 236 L57 236 L58 236 L59 236 L60 236 L61 236 L62 236 L63 236 L64 236 L65 236 L66 236 L67 236 L68 236 L69 236 L70 236 L71 236 L72 236 L73 236 L74 236 L75 236 L76 236 L77 236 L78 236 L79 236 L80 236 L81 235.9 L82 235.9 L83 235.9 L84 235.9 L85 235.9 L86 236 L87 236 L88 236 L89 236 L90 236 L91 236 L92 236 L93 235.9 L94 235.9 L95 235.9 L96 235.9 L97 235.9 L98 235.9 L99 235.9 L100 235.9 L101 235.9 L102 236 L103 236 L104 236 L105 235.9 L106 235.9 L107 235.8 L108 235.8 L109 235.8 L110 235.7 L111 235.7 L112 235.7 L113 235.7 L114 235.7 L115 235.7 L116 235.8 L117 235.9 L118 235.8 L119 235.7 L120 235.4 L121 235.1 L122 234.7 L123 234.3 L124 233.9 L125 233.1 L126 232.3 L127 231.1 L128 227.8 L129 223.9 L130 213.9 L131 168.5 L132 144 L133 213.9 L134 223.6 L135 228 L136 229.9 L137 231.2 L138 232.3 L139 233.6 L140 233.9 L141 234.7 L142 235.1 L143 235.4 L144 235.6 L145 235.8 L146 235.9 L147 235.8 L148 235.8 L149 235.8 L150 235.7 L151 235.7 L152 235.6 L153 235.6 L154 235.7 L155 235.7 L156 235.8 L157 235.8 L158 235.9 L159 235.9 L160 236 L161 235.9 L162 235.9 L163 235.9 L164 235.7 L165 235.7 L166 235.7 L167 235.6 L168 235.6 L169 235.7 L170 235.7 L171 235.8 L172 235.9 L173 235.9 L174 235.8 L175 235.7 L176 235.5 L177 235.3 L178 234.9 L179 234.5 L180 234 L181 233.5 L182 232.3 L183 230.7 L184 228.6 L185 225.4 L186 218.8 L187 167.2 L188 155.4 L189 218.8 L190 225.4 L191 228.6 L192 230.7 L193 232.3 L194 232.9 L195 234 L196 234.5 L197 234.9 L198 235.3 L199 235.5 L200 235.7 L201 235.8 L202 236 L203 235.9 L204 235.8 L205 235.8 L206 235.7 L207 235.7 L208 235.7 L209 235.7 L210 235.7 L211 235.7 L212 235.8 L213 235.9 L214 235.9 L215 236 L216 236 L217 236 L218 235.9 L219 235.9 L220 235.9 L221 235.8 L222 235.8 L223 235.8 L224 235.7 L225 235.7 L226 235.7 L227 235.8 L228 235.8 L229 235.9 L230 235.9 L231 235.7 L232 235.6 L233 235.4 L234 235.2 L235 234.8 L236 234.4 L237 234 L238 233.4 L239 232.2 L240 231.4 L241 229.9 L242 221.3 L243 199.5 L244 169.8 L245 221.2 L246 227.5 L247 230 L248 231.6 L249 232.7 L250 233.6 L251 234 L252 234.8 L253 235.1 L254 235.2 L255 235.6 L256 235.7 L257 235.9 L258 236 L259 235.9 L260 235.9 L261 235.8 L262 235.8 L263 235.8 L264 235.8 L265 235.8 L266 235.8 L267 235.8 L268 235.9 L269 235.9 L270 235.9 L271 235.9 L272 236 L273 236 L274 236 L275 235.9 L276 235.9 L277 235.9 L278 235.9 L279 235.9 L280 235.9 L281 235.9 L282 235.9 L283 235.9 L284 236 L285 236 L286 236 L287 236 L288 236 L289 236 L290 236 L291 236 L292 236 L293 236 L294 236 L295 236 L296 236 L297 236 L298 236 L299 236 L300 236 L301 236 L302 236 L303 236 L304 236 L305 236 L306 236 L307 236 L308 236 L309 236 L310 236 L311 236 L312 236 L313 236 L314 236 L315 236 L316 236 L317 236 L318 236 L319 236 L320 236"/>
+          <text class="d-al" x="137.1" y="166">262 Hz</text>
+          <text class="d-al" x="193" y="166">392</text>
+          <text class="d-al" x="249.2" y="166">523</text>
+          <text class="d-al" x="20" y="252">0 Hz</text><text class="d-al" x="320" y="252" text-anchor="end">700 Hz</text>
+          <text class="d-s" x="20" y="280">Three peaks: we know <tspan class="d-t">what</tspan>, not <tspan class="d-t">when</tspan>.</text>
+          <line class="d-rule" x1="340" y1="8" x2="340" y2="284"/>
+          <text class="d-h" x="360" y="20">A DFT for each frame (STFT)</text>
+          <path d="M360.5 62 L361.5 58.9 L362.5 52.5 L363.5 49.7 L364.5 46.8 L365.5 42 L366.5 42 L367.5 42.5 L368.5 42.5 L369.5 42.6 L370.5 43.2 L371.5 43.2 L372.5 43.4 L373.5 43.9 L374.5 43.9 L375.5 44.3 L376.5 44.5 L377.5 44.7 L378.5 45.1 L379.5 45.2 L380.5 45.5 L381.5 45.7 L382.5 45.7 L383.5 46.3 L384.5 46.3 L385.5 46.4 L386.5 46.9 L387.5 46.9 L388.5 47.1 L389.5 47.4 L390.5 47.5 L391.5 47.8 L392.5 47.9 L393.5 48.2 L394.5 48.4 L395.5 48.4 L396.5 48.9 L397.5 49 L398.5 49 L399.5 49.4 L400.5 49.4 L401.5 49.6 L402.5 49.9 L403.5 49.9 L404.5 50.2 L405.5 50.4 L406.5 50.5 L407.5 50.8 L408.5 50.8 L409.5 51.1 L410.5 51.3 L411.5 51.3 L412.5 51.7 L413.5 51.7 L414.5 51.7 L415.5 52.1 L416.5 52.1 L417.5 52.2 L418.5 52.5 L419.5 52.5 L420.5 52.8 L421.5 52.9 L422.5 53 L423.5 53.3 L424.5 53.3 L425.5 53.6 L426.5 53.6 L427.5 53.6 L428.5 54 L429.5 54 L430.5 54 L431.5 54.3 L432.5 54.3 L433.5 54.5 L434.5 54.7 L435.5 54.7 L436.5 55 L437.5 55 L438.5 55.2 L439.5 55.3 L440.5 55.3 L441.5 55.6 L442.5 55.6 L443.5 55.6 L444.5 55.9 L445.5 55.9 L446.5 56 L447.5 56.2 L448.5 56.2 L449.5 56.4 L450.5 56.5 L451.5 56.6 L452.5 56.8 L453.5 56.8 L454.5 57.3 L455.5 58.5 L456.5 59.6 L457.5 62 L458.5 63.2 L459.5 64.3 L460.5 61.9 L461.5 58.5 L462.5 54.8 L463.5 51.5 L464.5 48.5 L465.5 45.6 L466.5 45.6 L467.5 45.8 L468.5 46.1 L469.5 46.1 L470.5 46.7 L471.5 46.7 L472.5 47 L473.5 47.2 L474.5 47.2 L475.5 47.7 L476.5 47.7 L477.5 48.1 L478.5 48.2 L479.5 48.3 L480.5 48.7 L481.5 48.7 L482.5 49.2 L483.5 49.1 L484.5 49.1 L485.5 49.6 L486.5 49.6 L487.5 49.7 L488.5 50 L489.5 50 L490.5 50.5 L491.5 50.5 L492.5 50.7 L493.5 50.9 L494.5 50.9 L495.5 51.3 L496.5 51.3 L497.5 51.6 L498.5 51.7 L499.5 51.7 L500.5 52.1 L501.5 52.1 L502.5 52.4 L503.5 52.5 L504.5 52.5 L505.5 52.8 L506.5 52.8 L507.5 53.2 L508.5 53.2 L509.5 53.2 L510.5 53.5 L511.5 53.5 L512.5 53.7 L513.5 53.9 L514.5 53.9 L515.5 54.2 L516.5 54.2 L517.5 54.4 L518.5 54.5 L519.5 54.5 L520.5 54.8 L521.5 54.8 L522.5 55 L523.5 55.1 L524.5 55.2 L525.5 55.4 L526.5 55.4 L527.5 55.7 L528.5 55.7 L529.5 55.8 L530.5 56 L531.5 56 L532.5 56.3 L533.5 56.3 L534.5 56.3 L535.5 56.5 L536.5 56.5 L537.5 56.6 L538.5 56.8 L539.5 56.8 L540.5 57 L541.5 57 L542.5 57.2 L543.5 57.3 L544.5 57.3 L545.5 57.5 L546.5 57.5 L547.5 57.7 L548.5 57.8 L549.5 57.8 L550.5 58 L551.5 58 L552.5 58.2 L553.5 58.2 L554.5 58.2 L555.5 59.9 L556.5 61 L557.5 62.3 L558.5 63.1 L559.5 64.3 L560.5 62.3 L561.5 60.2 L562.5 56.9 L563.5 53.7 L564.5 52 L565.5 49.4 L566.5 49.3 L567.5 49.3 L568.5 49.6 L569.5 49.8 L570.5 49.8 L571.5 50 L572.5 50.3 L573.5 50.5 L574.5 50.6 L575.5 50.7 L576.5 50.9 L577.5 51.1 L578.5 51.4 L579.5 51.5 L580.5 51.6 L581.5 51.8 L582.5 52 L583.5 52 L584.5 52.2 L585.5 52.4 L586.5 52.4 L587.5 52.6 L588.5 52.8 L589.5 53 L590.5 53.2 L591.5 53.2 L592.5 53.4 L593.5 53.5 L594.5 53.7 L595.5 53.9 L596.5 53.9 L597.5 54.1 L598.5 54.2 L599.5 54.2 L600.5 54.4 L601.5 54.6 L602.5 54.7 L603.5 54.8 L604.5 54.9 L605.5 55 L606.5 55.2 L607.5 55.4 L608.5 55.4 L609.5 55.5 L610.5 55.7 L611.5 55.8 L612.5 55.8 L613.5 56 L614.5 56.1 L615.5 56.1 L616.5 56.3 L617.5 56.4 L618.5 56.5 L619.5 56.7 L620.5 56.7 L621.5 56.8 L622.5 56.9 L623.5 57.1 L624.5 57.2 L625.5 57.2 L626.5 57.3 L627.5 57.3 L628.5 57.4 L629.5 57.6 L630.5 57.7 L631.5 57.8 L632.5 57.8 L633.5 57.9 L634.5 58 L635.5 58.2 L636.5 58.3 L637.5 58.3 L638.5 58.4 L639.5 58.5 L640.5 58.5 L641.5 58.6 L642.5 58.7 L643.5 58.8 L644.5 58.8 L645.5 58.9 L646.5 59 L647.5 59.1 L648.5 59.2 L649.5 59.3 L650.5 59.3 L651.5 59.4 L652.5 59.5 L653.5 59.5 L654.5 59.6 L655.5 60.7 L656.5 61.4 L657.5 62.7 L658.5 63.9 L659.5 64.7 L659.5 67.1 L658.5 68.3 L657.5 69.5 L656.5 70.3 L655.5 71.6 L654.5 72.1 L653.5 72.4 L652.5 72.5 L651.5 72.6 L650.5 72.6 L649.5 72.7 L648.5 72.8 L647.5 72.9 L646.5 73 L645.5 73 L644.5 73.1 L643.5 73.2 L642.5 73.3 L641.5 73.3 L640.5 73.4 L639.5 73.5 L638.5 73.5 L637.5 73.7 L636.5 73.8 L635.5 73.9 L634.5 73.9 L633.5 74 L632.5 74.1 L631.5 74.3 L630.5 74.4 L629.5 74.4 L628.5 74.4 L627.5 74.6 L626.5 74.8 L625.5 74.8 L624.5 74.9 L623.5 75 L622.5 75 L621.5 75.1 L620.5 75.3 L619.5 75.4 L618.5 75.5 L617.5 75.6 L616.5 75.7 L615.5 75.8 L614.5 76 L613.5 76.1 L612.5 76.1 L611.5 76.2 L610.5 76.4 L609.5 76.4 L608.5 76.6 L607.5 76.7 L606.5 76.8 L605.5 76.9 L604.5 77 L603.5 77.2 L602.5 77.4 L601.5 77.5 L600.5 77.6 L599.5 77.6 L598.5 77.9 L597.5 78.1 L596.5 78.1 L595.5 78.2 L594.5 78.3 L593.5 78.4 L592.5 78.6 L591.5 78.8 L590.5 78.9 L589.5 79.1 L588.5 79.2 L587.5 79.3 L586.5 79.5 L585.5 79.7 L584.5 79.9 L583.5 79.9 L582.5 80.1 L581.5 80.1 L580.5 80.3 L579.5 80.6 L578.5 80.7 L577.5 80.9 L576.5 81 L575.5 81.2 L574.5 81.4 L573.5 81.6 L572.5 81.8 L571.5 81.9 L570.5 82.1 L569.5 82.3 L568.5 82.3 L567.5 82.6 L566.5 82.8 L565.5 82 L564.5 80.8 L563.5 77.7 L562.5 75.7 L561.5 72.4 L560.5 69.1 L559.5 67.4 L558.5 68.6 L557.5 70 L556.5 71.3 L555.5 72.5 L554.5 73.8 L553.5 73.8 L552.5 73.9 L551.5 74 L550.5 74 L549.5 74.3 L548.5 74.3 L547.5 74.4 L546.5 74.5 L545.5 74.5 L544.5 74.7 L543.5 74.7 L542.5 74.7 L541.5 75 L540.5 75 L539.5 75.2 L538.5 75.2 L537.5 75.3 L536.5 75.5 L535.5 75.5 L534.5 75.7 L533.5 75.7 L532.5 75.8 L531.5 76 L530.5 76 L529.5 76.3 L528.5 76.3 L527.5 76.4 L526.5 76.6 L525.5 76.6 L524.5 76.9 L523.5 76.9 L522.5 77.1 L521.5 77.2 L520.5 77.2 L519.5 77.4 L518.5 77.5 L517.5 77.5 L516.5 77.8 L515.5 77.8 L514.5 78.1 L513.5 78.1 L512.5 78.2 L511.5 78.5 L510.5 78.5 L509.5 78.8 L508.5 78.8 L507.5 79 L506.5 79.2 L505.5 79.2 L504.5 79.5 L503.5 79.5 L502.5 79.8 L501.5 79.9 L500.5 79.9 L499.5 80.3 L498.5 80.3 L497.5 80.6 L496.5 80.7 L495.5 80.7 L494.5 81 L493.5 81.1 L492.5 81.1 L491.5 81.5 L490.5 81.5 L489.5 81.9 L488.5 82 L487.5 82.1 L486.5 82.4 L485.5 82.4 L484.5 82.8 L483.5 82.9 L482.5 83.1 L481.5 83.3 L480.5 83.3 L479.5 83.8 L478.5 83.8 L477.5 84.1 L476.5 84.3 L475.5 84.3 L474.5 84.8 L473.5 84.8 L472.5 85.2 L471.5 85.4 L470.5 85.4 L469.5 85.8 L468.5 85.9 L467.5 85.9 L466.5 86.5 L465.5 86.5 L464.5 82.4 L463.5 79.8 L462.5 76.2 L461.5 72.7 L460.5 69.9 L459.5 67.2 L458.5 69.4 L457.5 70.6 L456.5 71.7 L455.5 74.2 L454.5 75.1 L453.5 75.1 L452.5 75.3 L451.5 75.4 L450.5 75.5 L449.5 75.7 L448.5 75.7 L447.5 75.9 L446.5 75.9 L445.5 76.1 L444.5 76.2 L443.5 76.2 L442.5 76.5 L441.5 76.5 L440.5 76.5 L439.5 76.7 L438.5 76.9 L437.5 76.9 L436.5 77.1 L435.5 77.2 L434.5 77.4 L433.5 77.5 L432.5 77.6 L431.5 77.8 L430.5 77.8 L429.5 78.1 L428.5 78.2 L427.5 78.2 L426.5 78.3 L425.5 78.5 L424.5 78.5 L423.5 78.8 L422.5 78.9 L421.5 79.1 L420.5 79.3 L419.5 79.3 L418.5 79.6 L417.5 79.7 L416.5 79.9 L415.5 80.1 L414.5 80.1 L413.5 80.1 L412.5 80.5 L411.5 80.5 L410.5 80.8 L409.5 80.9 L408.5 81 L407.5 81.3 L406.5 81.4 L405.5 81.7 L404.5 81.8 L403.5 82 L402.5 82.3 L401.5 82.3 L400.5 82.3 L399.5 82.8 L398.5 82.8 L397.5 82.9 L396.5 83.3 L395.5 83.3 L394.5 83.6 L393.5 83.8 L392.5 84 L391.5 84.3 L390.5 84.3 L389.5 84.7 L388.5 84.9 L387.5 84.9 L386.5 85.4 L385.5 85.4 L384.5 85.4 L383.5 86 L382.5 86 L381.5 86.3 L380.5 86.6 L379.5 86.6 L378.5 87.1 L377.5 87.2 L376.5 87.5 L375.5 87.8 L374.5 87.8 L373.5 88.4 L372.5 88.5 L371.5 88.5 L370.5 89.1 L369.5 89.1 L368.5 89.3 L367.5 89.8 L366.5 89.8 L365.5 89.4 L364.5 86.8 L363.5 82.6 L362.5 77.7 L361.5 74.8 L360.5 71.7 Z" style="fill: var(--ink-2)"/>
+          <line class="d-rule" x1="360" y1="66" x2="660" y2="66"/>
+          <line class="d-rule" x1="360" y1="236" x2="660" y2="236"/>
+          <rect x="362" y="38" width="96" height="56" rx="3" style="fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 4 3"/>
+          <text class="d-al" x="410" y="106" text-anchor="middle">m = 0</text>
+          <line class="d-ln" x1="410" y1="110" x2="410" y2="128" marker-end="url(#asp06-ah1)"/>
+          <path class="d-ln-acc" d="M366 236 L367 236 L368 236 L369 236 L370 236 L371 236 L372 236 L373 236 L374 236 L375 236 L376 236 L377 236 L378 236 L379 236 L380 236 L381 236 L382 236 L383 236 L384 235.9 L385 236 L386 236 L387 235.9 L388 235.9 L389 235.9 L390 236 L391 235.9 L392 235.7 L393 235.7 L394 235.8 L395 235.4 L396 233.2 L397 227.7 L398 144 L399 219.3 L400 232.6 L401 233.9 L402 235.4 L403 235.9 L404 235.7 L405 235.7 L406 235.8 L407 236 L408 235.9 L409 235.9 L410 235.9 L411 236 L412 236 L413 236 L414 236 L415 236 L416 236 L417 236 L418 236 L419 236 L420 236 L421 236 L422 236 L423 236 L424 236 L425 236 L426 236 L427 236 L428 236 L429 236 L430 236 L431 236 L432 236 L433 236 L434 236 L435 236 L436 236 L437 236 L438 236 L439 236 L440 236 L441 236 L442 236 L443 236 L444 236 L445 236 L446 236 L447 236 L448 236 L449 236 L450 236 L451 236 L452 236 L453 236 L454 236"/>
+          <line class="d-rule" x1="366" y1="236" x2="366" y2="140"/>
+          <text class="d-al" x="402.9" y="166">262</text>
+          <rect x="462" y="38" width="96" height="56" rx="3" style="fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 4 3"/>
+          <text class="d-al" x="510" y="106" text-anchor="middle">m = 1</text>
+          <line class="d-ln" x1="510" y1="110" x2="510" y2="128" marker-end="url(#asp06-ah1)"/>
+          <path class="d-ln-acc" d="M466 236 L467 236 L468 236 L469 236 L470 236 L471 236 L472 236 L473 236 L474 236 L475 236 L476 236 L477 236 L478 236 L479 236 L480 236 L481 236 L482 236 L483 236 L484 236 L485 236 L486 236 L487 236 L488 236 L489 236 L490 236 L491 236 L492 236 L493 236 L494 236 L495 236 L496 236 L497 236 L498 236 L499 236 L500 236 L501 236 L502 236 L503 235.9 L504 235.9 L505 235.9 L506 236 L507 235.9 L508 235.7 L509 235.7 L510 235.8 L511 235.7 L512 234.5 L513 232.3 L514 227.5 L515 154 L516 229.6 L517 232.9 L518 234.9 L519 235.9 L520 235.8 L521 235.7 L522 235.8 L523 236 L524 235.9 L525 235.9 L526 235.9 L527 236 L528 236 L529 236 L530 236 L531 236 L532 236 L533 236 L534 236 L535 236 L536 236 L537 236 L538 236 L539 236 L540 236 L541 236 L542 236 L543 236 L544 236 L545 236 L546 236 L547 236 L548 236 L549 236 L550 236 L551 236 L552 236 L553 236 L554 236"/>
+          <line class="d-rule" x1="466" y1="236" x2="466" y2="140"/>
+          <text class="d-al" x="519.3" y="166">392</text>
+          <rect x="562" y="38" width="96" height="56" rx="3" style="fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 4 3"/>
+          <text class="d-al" x="610" y="106" text-anchor="middle">m = 2</text>
+          <line class="d-ln" x1="610" y1="110" x2="610" y2="128" marker-end="url(#asp06-ah1)"/>
+          <path class="d-ln-acc" d="M566 236 L567 236 L568 236 L569 236 L570 236 L571 236 L572 236 L573 236 L574 236 L575 236 L576 236 L577 236 L578 236 L579 236 L580 236 L581 236 L582 236 L583 236 L584 236 L585 236 L586 236 L587 236 L588 236 L589 236 L590 236 L591 236 L592 236 L593 236 L594 236 L595 236 L596 236 L597 236 L598 236 L599 236 L600 236 L601 236 L602 236 L603 236 L604 236 L605 236 L606 236 L607 236 L608 236 L609 236 L610 236 L611 236 L612 236 L613 236 L614 236 L615 236 L616 236 L617 236 L618 236 L619 236 L620 236 L621 235.9 L622 235.9 L623 236 L624 235.9 L625 235.8 L626 235.8 L627 235.9 L628 235.6 L629 234.5 L630 229.9 L631 180.8 L632 221 L633 234.1 L634 235 L635 235.6 L636 235.9 L637 235.9 L638 235.9 L639 235.9 L640 236 L641 236 L642 236 L643 236 L644 236 L645 236 L646 236 L647 236 L648 236 L649 236 L650 236 L651 236 L652 236 L653 236 L654 236"/>
+          <line class="d-rule" x1="566" y1="236" x2="566" y2="140"/>
+          <text class="d-al" x="635.8" y="166">523</text>
+          <text class="d-al" x="366" y="252">0</text><text class="d-al" x="454" y="252" text-anchor="end">700 Hz</text>
+          <text class="d-s" x="360" y="280">One spectrum per frame: <tspan class="d-t">what</tspan> and <tspan class="d-t">when</tspan>.</text>
+          </svg>
+        </div>
+        <figcaption><b>One DFT versus one DFT per frame (synthetic).</b> Three notes, C4, G4 and C5 (262, 392 and 523 Hz), each 0.5 s long, sampled at 4 kHz. Left: the DFT of the whole 1.5 s shows all three peaks and nothing about their order. Right: cut into three frames, each spectrum shows only the note playing in that frame, so the order comes back. Real STFT frames are much shorter, overlap and are windowed, as the next sections explain.</figcaption>
+      </figure>
+    </section>
+
+    <section id="windowing">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=258s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 4:18</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=319s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 5:19 window size, frame size</a>
+        </div>
+        <h2>Windowing</h2>
+      </div>
+      <p>One way to cut out the segments is <dfn>windowing</dfn>: multiply the signal, sample by sample, by a <dfn>window function</dfn>. The result is the windowed signal.</p>
+      <div class="eq">\[ x_w(k) = x(k)\cdot w(k) \]</div>
+      <p>His first example is the <b>rectangular window</b>. It is zero everywhere except on one segment, where it equals 1. Multiplying by it keeps the samples inside that segment unchanged and sets every other sample to zero.</p>
+      <p>Two parameters come in here. Both are counted in samples, but they mean slightly different things.</p>
+      <ul>
+        <li><b>Window size</b>: the number of samples the window function is applied to.</li>
+        <li><b>Frame size</b>: the number of samples in each chunk that the signal is cut into and passed to the Fourier transform.</li>
+      </ul>
+      <p>Usually the two are equal. This is so common that librosa's STFT does not even ask for a window size: by default it uses the frame size <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=386s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>6:26</a>.</p>
+      <p>The frame size can occasionally be larger than the window size. The Fourier transform still runs on the whole frame, but the window covers only window-size samples, and the remaining frame size − window size samples are zero-padded <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=418s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>6:58</a>. The rest of the video, and these notes, assume window size = frame size.</p>
+      <p class="callout">Not in the video: in <code>librosa.stft</code> the frame size is <code>n_fft</code> and the window size is <code>win_length</code>, which defaults to <code>n_fft</code>. A shorter window is placed in the centre of the frame with zeros on both sides.</p>
+    </section>
+
+    <section id="overlap">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=448s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 7:28</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=512s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 8:32 hop size</a>
+        </div>
+        <h2>Overlapping frames and the hop size</h2>
+      </div>
+      <p>With window size equal to frame size, the first frame is cut out and windowed in one step. Apply the DFT to it to get its frequency components. Then slide right to the second frame (the window slides with it), apply the DFT again, and repeat until the end of the signal.</p>
+      <p>That picture is simplified. In a real STFT the frames <b>overlap</b>: the second frame starts before the first one ends. The <dfn>hop size</dfn> \(H\) is the number of samples we slide to the right each time we take a new frame.</p>
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 282" role="img" aria-label="A waveform at the top. Below it four overlapping frames m equal 0 to 3, each K samples long and each starting H samples after the previous one, with a bell-shaped window drawn inside each frame. Frame m starts at sample m times H and covers samples mH to mH plus K minus 1.">
+          <defs><marker id="asp06-ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah-acc" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <text class="d-row" x="10" y="44">signal</text>
+          <path d="M70.5 37.7 L71.5 36 L72.5 32.9 L73.5 32.9 L74.5 29.6 L75.5 26.5 L76.5 26.5 L77.5 23.7 L78.5 20.8 L79.5 20.8 L80.5 17.6 L81.5 16 L82.5 16 L83.5 16 L84.5 16.5 L85.5 16.5 L86.5 16.5 L87.5 16.6 L88.5 16.9 L89.5 16.9 L90.5 17.2 L91.5 17.2 L92.5 17.2 L93.5 17.4 L94.5 17.9 L95.5 17.9 L96.5 17.9 L97.5 17.9 L98.5 17.9 L99.5 18.3 L100.5 18.6 L101.5 18.5 L102.5 18.5 L103.5 18.7 L104.5 18.7 L105.5 19.1 L106.5 19.1 L107.5 19.1 L108.5 19.2 L109.5 19.5 L110.5 19.5 L111.5 19.7 L112.5 19.7 L113.5 19.7 L114.5 19.9 L115.5 20.4 L116.5 20.3 L117.5 20.3 L118.5 20.4 L119.5 20.4 L120.5 20.7 L121.5 20.9 L122.5 20.9 L123.5 20.9 L124.5 21.1 L125.5 21.1 L126.5 21.4 L127.5 21.4 L128.5 21.4 L129.5 21.5 L130.5 21.8 L131.5 21.8 L132.5 21.9 L133.5 21.9 L134.5 21.9 L135.5 22.2 L136.5 22.6 L137.5 22.4 L138.5 22.4 L139.5 22.6 L140.5 22.6 L141.5 22.9 L142.5 23 L143.5 23 L144.5 23 L145.5 23.2 L146.5 23.2 L147.5 23.4 L148.5 23.4 L149.5 23.4 L150.5 23.6 L151.5 23.9 L152.5 23.9 L153.5 23.9 L154.5 23.9 L155.5 23.9 L156.5 24.2 L157.5 24.5 L158.5 24.4 L159.5 24.4 L160.5 24.5 L161.5 24.5 L162.5 24.8 L163.5 24.8 L164.5 24.8 L165.5 24.9 L166.5 25.1 L167.5 25.1 L168.5 25.3 L169.5 25.3 L170.5 25.3 L171.5 25.4 L172.5 25.7 L173.5 25.7 L174.5 25.7 L175.5 25.7 L176.5 25.7 L177.5 26 L178.5 26.1 L179.5 26.1 L180.5 26.1 L181.5 26.1 L182.5 26.2 L183.5 26.5 L184.5 26.5 L185.5 26.5 L186.5 26.5 L187.5 26.5 L188.5 26.8 L189.5 26.9 L190.5 26.9 L191.5 26.9 L192.5 27 L193.5 27 L194.5 27.3 L195.5 27.3 L196.5 27.3 L197.5 27.3 L198.5 27.6 L199.5 27.6 L200.5 27.6 L201.5 27.6 L202.5 27.6 L203.5 27.8 L204.5 28.1 L205.5 28 L206.5 28 L207.5 28 L208.5 28 L209.5 28.3 L210.5 28.3 L211.5 28.3 L212.5 28.3 L213.5 28.5 L214.5 28.5 L215.5 28.7 L216.5 28.7 L217.5 28.7 L218.5 28.7 L219.5 29 L220.5 29 L221.5 29 L222.5 29 L223.5 29 L224.5 29.2 L225.5 29.4 L226.5 29.3 L227.5 29.3 L228.5 29.4 L229.5 29.4 L230.5 29.6 L231.5 29.6 L232.5 29.6 L233.5 29.6 L234.5 29.8 L235.5 29.8 L236.5 29.9 L237.5 29.9 L238.5 29.9 L239.5 30 L240.5 30.2 L241.5 30.2 L242.5 30.2 L243.5 30.2 L244.5 30.2 L245.5 30.4 L246.5 30.5 L247.5 30.5 L248.5 30.5 L249.5 30.6 L250.5 30.6 L251.5 30.8 L252.5 30.8 L253.5 30.8 L254.5 30.8 L255.5 31.3 L256.5 31.3 L257.5 32.5 L258.5 33.6 L259.5 33.6 L260.5 34.8 L261.5 36 L262.5 36 L263.5 37.2 L264.5 38.3 L265.5 38.3 L266.5 39.4 L267.5 37.7 L268.5 35.9 L269.5 34.1 L270.5 32.5 L271.5 30.8 L272.5 28.8 L273.5 27 L274.5 25.5 L275.5 24.2 L276.5 22.5 L277.5 20.5 L278.5 19.6 L279.5 19.6 L280.5 19.8 L281.5 20.4 L282.5 20.1 L283.5 20.1 L284.5 20.1 L285.5 20.4 L286.5 21 L287.5 20.7 L288.5 20.7 L289.5 20.7 L290.5 21 L291.5 21.4 L292.5 21.2 L293.5 21.2 L294.5 21.2 L295.5 21.6 L296.5 21.9 L297.5 21.7 L298.5 21.7 L299.5 21.8 L300.5 22.1 L301.5 22.4 L302.5 22.2 L303.5 22.2 L304.5 22.3 L305.5 22.6 L306.5 22.8 L307.5 22.7 L308.5 22.7 L309.5 22.8 L310.5 23.2 L311.5 23.2 L312.5 23.1 L313.5 23.1 L314.5 23.3 L315.5 23.7 L316.5 23.7 L317.5 23.6 L318.5 23.6 L319.5 23.7 L320.5 24.2 L321.5 24.1 L322.5 24 L323.5 24 L324.5 24.2 L325.5 24.7 L326.5 24.5 L327.5 24.5 L328.5 24.5 L329.5 24.5 L330.5 25.1 L331.5 24.9 L332.5 24.9 L333.5 24.9 L334.5 24.9 L335.5 25.1 L336.5 25.3 L337.5 25.3 L338.5 25.3 L339.5 25.3 L340.5 25.6 L341.5 25.7 L342.5 25.7 L343.5 25.7 L344.5 25.7 L345.5 26 L346.5 26.1 L347.5 26.1 L348.5 26.1 L349.5 26.1 L350.5 26.4 L351.5 26.5 L352.5 26.5 L353.5 26.5 L354.5 26.5 L355.5 26.8 L356.5 26.8 L357.5 26.8 L358.5 26.8 L359.5 26.9 L360.5 27.2 L361.5 27.2 L362.5 27.2 L363.5 27.2 L364.5 27.3 L365.5 27.6 L366.5 27.5 L367.5 27.5 L368.5 27.5 L369.5 27.7 L370.5 27.9 L371.5 27.9 L372.5 27.9 L373.5 27.9 L374.5 28 L375.5 28.2 L376.5 28.2 L377.5 28.2 L378.5 28.2 L379.5 28.4 L380.5 28.5 L381.5 28.5 L382.5 28.5 L383.5 28.5 L384.5 28.7 L385.5 28.8 L386.5 28.8 L387.5 28.8 L388.5 28.9 L389.5 29 L390.5 29.1 L391.5 29.1 L392.5 29.1 L393.5 29.2 L394.5 29.4 L395.5 29.4 L396.5 29.4 L397.5 29.4 L398.5 29.5 L399.5 29.7 L400.5 29.7 L401.5 29.7 L402.5 29.7 L403.5 29.8 L404.5 30 L405.5 30 L406.5 30 L407.5 30 L408.5 30.1 L409.5 30.3 L410.5 30.3 L411.5 30.3 L412.5 30.3 L413.5 30.3 L414.5 30.6 L415.5 30.5 L416.5 30.5 L417.5 30.5 L418.5 30.6 L419.5 30.8 L420.5 30.8 L421.5 30.8 L422.5 30.8 L423.5 30.9 L424.5 31.1 L425.5 31 L426.5 31 L427.5 31 L428.5 31.2 L429.5 31.3 L430.5 31.3 L431.5 31.3 L432.5 31.3 L433.5 31.4 L434.5 31.5 L435.5 31.5 L436.5 31.5 L437.5 31.5 L438.5 31.7 L439.5 31.8 L440.5 31.8 L441.5 31.8 L442.5 31.8 L443.5 31.9 L444.5 32 L445.5 32 L446.5 32 L447.5 32 L448.5 32.2 L449.5 32.2 L450.5 32.2 L451.5 32.2 L452.5 32.2 L453.5 33 L454.5 33.9 L455.5 34.4 L456.5 35 L457.5 35.7 L458.5 36.4 L459.5 37.1 L460.5 37.7 L461.5 38.3 L462.5 38.9 L463.5 38.6 L464.5 37.5 L465.5 35.6 L466.5 34.2 L467.5 33.1 L468.5 30.9 L469.5 30 L470.5 29.2 L471.5 27.2 L472.5 26 L473.5 24.6 L474.5 23.4 L475.5 23.3 L476.5 23.3 L477.5 23.3 L478.5 23.5 L479.5 23.6 L480.5 23.6 L481.5 23.8 L482.5 23.8 L483.5 23.8 L484.5 24 L485.5 24 L486.5 24.3 L487.5 24.3 L488.5 24.5 L489.5 24.5 L490.5 24.6 L491.5 24.6 L492.5 24.7 L493.5 24.7 L494.5 24.9 L495.5 24.9 L496.5 25.1 L497.5 25.1 L498.5 25.1 L499.5 25.4 L500.5 25.4 L501.5 25.5 L502.5 25.6 L503.5 25.6 L504.5 25.6 L505.5 25.8 L506.5 25.8 L507.5 26 L508.5 26 L509.5 26.2 L510.5 26.2 L511.5 26.2 L512.5 26.4 L513.5 26.4 L514.5 26.4 L515.5 26.6 L516.5 26.6 L517.5 26.6 L518.5 26.8 L519.5 26.8 L520.5 27 L521.5 27 L522.5 27.2 L523.5 27.2 L524.5 27.2 L525.5 27.2 L526.5 27.4 L527.5 27.4 L528.5 27.5 L529.5 27.5 L530.5 27.7 L531.5 27.7 L532.5 27.7 L533.5 27.9 L534.5 27.9 L535.5 28 L536.5 28.1 L537.5 28.1 L538.5 28.1 L539.5 28.2 L540.5 28.2 L541.5 28.4 L542.5 28.4 L543.5 28.6 L544.5 28.6 L545.5 28.7 L546.5 28.7 L547.5 28.8 L548.5 28.8 L549.5 28.9 L550.5 28.9 L551.5 29 L552.5 29 L553.5 29 L554.5 29.2 L555.5 29.2 L556.5 29.4 L557.5 29.4 L558.5 29.4 L559.5 29.4 L560.5 29.5 L561.5 29.5 L562.5 29.7 L563.5 29.7 L564.5 29.8 L565.5 29.8 L566.5 30 L567.5 30 L568.5 30 L569.5 30.1 L570.5 30.1 L571.5 30.1 L572.5 30.3 L573.5 30.3 L574.5 30.3 L575.5 30.4 L576.5 30.4 L577.5 30.5 L578.5 30.5 L579.5 30.7 L580.5 30.7 L581.5 30.7 L582.5 30.7 L583.5 30.8 L584.5 30.8 L585.5 30.9 L586.5 30.9 L587.5 31.1 L588.5 31.1 L589.5 31.1 L590.5 31.2 L591.5 31.2 L592.5 31.3 L593.5 31.3 L594.5 31.3 L595.5 31.3 L596.5 31.4 L597.5 31.4 L598.5 31.6 L599.5 31.6 L600.5 31.7 L601.5 31.7 L602.5 31.8 L603.5 31.8 L604.5 31.8 L605.5 31.8 L606.5 31.9 L607.5 31.9 L608.5 32 L609.5 32 L610.5 32 L611.5 32.2 L612.5 32.2 L613.5 32.3 L614.5 32.3 L615.5 32.3 L616.5 32.3 L617.5 32.4 L618.5 32.4 L619.5 32.5 L620.5 32.5 L621.5 32.6 L622.5 32.6 L623.5 32.6 L624.5 32.7 L625.5 32.7 L626.5 32.8 L627.5 32.8 L628.5 32.8 L629.5 32.8 L630.5 32.9 L631.5 32.9 L632.5 33 L633.5 33 L634.5 33.1 L635.5 33.1 L636.5 33.2 L637.5 33.2 L638.5 33.3 L639.5 33.3 L640.5 33.3 L641.5 33.3 L642.5 33.4 L643.5 33.4 L644.5 33.4 L645.5 33.5 L646.5 33.5 L647.5 33.6 L648.5 33.6 L649.5 34.2 L650.5 34.2 L651.5 35.3 L652.5 35.4 L653.5 36 L654.5 36.7 L655.5 37.2 L656.5 37.5 L657.5 38.4 L658.5 38.7 L659.5 39.1 L659.5 40.7 L658.5 41.3 L657.5 41.8 L656.5 42.3 L655.5 42.5 L654.5 43.5 L653.5 43.6 L652.5 44.3 L651.5 44.9 L650.5 45.6 L649.5 45.9 L648.5 46.4 L647.5 46.4 L646.5 46.4 L645.5 46.5 L644.5 46.5 L643.5 46.6 L642.5 46.6 L641.5 46.6 L640.5 46.6 L639.5 46.7 L638.5 46.7 L637.5 46.8 L636.5 46.8 L635.5 46.9 L634.5 46.9 L633.5 47 L632.5 47 L631.5 47 L630.5 47 L629.5 47.1 L628.5 47.1 L627.5 47.2 L626.5 47.2 L625.5 47.2 L624.5 47.3 L623.5 47.3 L622.5 47.4 L621.5 47.4 L620.5 47.5 L619.5 47.5 L618.5 47.5 L617.5 47.5 L616.5 47.7 L615.5 47.7 L614.5 47.8 L613.5 47.8 L612.5 47.9 L611.5 47.9 L610.5 47.9 L609.5 47.9 L608.5 48 L607.5 48 L606.5 48.1 L605.5 48.1 L604.5 48.1 L603.5 48.3 L602.5 48.3 L601.5 48.4 L600.5 48.4 L599.5 48.4 L598.5 48.4 L597.5 48.5 L596.5 48.5 L595.5 48.6 L594.5 48.6 L593.5 48.8 L592.5 48.8 L591.5 48.9 L590.5 48.9 L589.5 48.9 L588.5 49 L587.5 49 L586.5 49 L585.5 49.1 L584.5 49.1 L583.5 49.1 L582.5 49.3 L581.5 49.3 L580.5 49.4 L579.5 49.4 L578.5 49.5 L577.5 49.5 L576.5 49.6 L575.5 49.6 L574.5 49.6 L573.5 49.7 L572.5 49.8 L571.5 49.8 L570.5 50 L569.5 50 L568.5 50 L567.5 50.1 L566.5 50.1 L565.5 50.2 L564.5 50.2 L563.5 50.3 L562.5 50.3 L561.5 50.4 L560.5 50.4 L559.5 50.6 L558.5 50.6 L557.5 50.7 L556.5 50.7 L555.5 50.7 L554.5 50.8 L553.5 50.8 L552.5 50.9 L551.5 51 L550.5 51 L549.5 51 L548.5 51.2 L547.5 51.2 L546.5 51.4 L545.5 51.4 L544.5 51.5 L543.5 51.5 L542.5 51.6 L541.5 51.6 L540.5 51.6 L539.5 51.7 L538.5 51.9 L537.5 51.9 L536.5 52.1 L535.5 52.1 L534.5 52.1 L533.5 52.2 L532.5 52.2 L531.5 52.3 L530.5 52.3 L529.5 52.4 L528.5 52.4 L527.5 52.6 L526.5 52.6 L525.5 52.8 L524.5 52.8 L523.5 52.9 L522.5 52.9 L521.5 53.1 L520.5 53.1 L519.5 53.1 L518.5 53.2 L517.5 53.3 L516.5 53.3 L515.5 53.5 L514.5 53.5 L513.5 53.5 L512.5 53.7 L511.5 53.7 L510.5 53.9 L509.5 53.9 L508.5 54 L507.5 54 L506.5 54.1 L505.5 54.1 L504.5 54.3 L503.5 54.3 L502.5 54.6 L501.5 54.6 L500.5 54.7 L499.5 54.7 L498.5 54.7 L497.5 54.9 L496.5 54.9 L495.5 55 L494.5 55.2 L493.5 55.2 L492.5 55.2 L491.5 55.4 L490.5 55.4 L489.5 55.6 L488.5 55.6 L487.5 55.8 L486.5 55.8 L485.5 55.9 L484.5 55.9 L483.5 56.1 L482.5 56.1 L481.5 56.3 L480.5 56.3 L479.5 56.6 L478.5 56.6 L477.5 56.6 L476.5 56.8 L475.5 56.8 L474.5 56 L473.5 55.6 L472.5 54.8 L471.5 52.7 L470.5 51.7 L469.5 49.7 L468.5 48.4 L467.5 47.2 L466.5 46.4 L465.5 44.1 L464.5 43.1 L463.5 41.8 L462.5 41.1 L461.5 41.5 L460.5 42 L459.5 43.1 L458.5 43.5 L457.5 44 L456.5 44.7 L455.5 45.3 L454.5 45.8 L453.5 46.5 L452.5 47.4 L451.5 47.8 L450.5 47.8 L449.5 47.8 L448.5 47.7 L447.5 47.9 L446.5 48 L445.5 48 L444.5 48 L443.5 48 L442.5 48.2 L441.5 48.3 L440.5 48.3 L439.5 48.2 L438.5 48.2 L437.5 48.4 L436.5 48.5 L435.5 48.5 L434.5 48.4 L433.5 48.5 L432.5 48.7 L431.5 48.7 L430.5 48.7 L429.5 48.6 L428.5 48.7 L427.5 48.9 L426.5 49 L425.5 49 L424.5 48.9 L423.5 49 L422.5 49.2 L421.5 49.2 L420.5 49.2 L419.5 49.1 L418.5 49.3 L417.5 49.4 L416.5 49.5 L415.5 49.5 L414.5 49.3 L413.5 49.6 L412.5 49.7 L411.5 49.7 L410.5 49.7 L409.5 49.6 L408.5 49.8 L407.5 50 L406.5 50 L405.5 50 L404.5 49.8 L403.5 50.1 L402.5 50.3 L401.5 50.3 L400.5 50.3 L399.5 50.2 L398.5 50.4 L397.5 50.6 L396.5 50.6 L395.5 50.5 L394.5 50.5 L393.5 50.8 L392.5 50.9 L391.5 50.9 L390.5 50.8 L389.5 50.8 L388.5 51.1 L387.5 51.2 L386.5 51.2 L385.5 51.1 L384.5 51.1 L383.5 51.4 L382.5 51.5 L381.5 51.5 L380.5 51.4 L379.5 51.5 L378.5 51.7 L377.5 51.8 L376.5 51.8 L375.5 51.7 L374.5 51.8 L373.5 52.1 L372.5 52.1 L371.5 52.1 L370.5 52 L369.5 52.2 L368.5 52.4 L367.5 52.5 L366.5 52.5 L365.5 52.3 L364.5 52.6 L363.5 52.8 L362.5 52.8 L361.5 52.8 L360.5 52.6 L359.5 53 L358.5 53.2 L357.5 53.2 L356.5 53.1 L355.5 53 L354.5 53.4 L353.5 53.5 L352.5 53.5 L351.5 53.5 L350.5 53.4 L349.5 53.8 L348.5 53.9 L347.5 53.9 L346.5 53.9 L345.5 53.8 L344.5 54.2 L343.5 54.3 L342.5 54.3 L341.5 54.3 L340.5 54.2 L339.5 54.6 L338.5 54.7 L337.5 54.7 L336.5 54.7 L335.5 54.7 L334.5 55 L333.5 55.1 L332.5 55.1 L331.5 55.1 L330.5 55.1 L329.5 55.5 L328.5 55.5 L327.5 55.5 L326.5 55.5 L325.5 55.6 L324.5 55.9 L323.5 56 L322.5 56 L321.5 56 L320.5 56.1 L319.5 56.4 L318.5 56.4 L317.5 56.4 L316.5 56.4 L315.5 56.6 L314.5 56.8 L313.5 56.9 L312.5 56.9 L311.5 56.9 L310.5 57.1 L309.5 57.3 L308.5 57.3 L307.5 57.3 L306.5 57.3 L305.5 57.6 L304.5 57.8 L303.5 57.8 L302.5 57.8 L301.5 57.8 L300.5 58.1 L299.5 58.3 L298.5 58.3 L297.5 58.3 L296.5 58.2 L295.5 58.6 L294.5 58.8 L293.5 58.8 L292.5 58.8 L291.5 58.7 L290.5 59.2 L289.5 59.4 L288.5 59.4 L287.5 59.4 L286.5 59.3 L285.5 59.8 L284.5 59.9 L283.5 59.9 L282.5 59.9 L281.5 59.9 L280.5 60.3 L279.5 60.5 L278.5 60.5 L277.5 60.5 L276.5 58.6 L275.5 56.4 L274.5 55.2 L273.5 53.8 L272.5 52.1 L271.5 50.2 L270.5 48.2 L269.5 46.7 L268.5 45 L267.5 43.2 L266.5 41.4 L265.5 41.2 L264.5 42.3 L263.5 43.2 L262.5 43.4 L261.5 44.6 L260.5 44.7 L259.5 45.7 L258.5 47 L257.5 47.4 L256.5 48.2 L255.5 49.1 L254.5 49.1 L253.5 49.1 L252.5 49.3 L251.5 49.3 L250.5 49.4 L249.5 49.4 L248.5 49.3 L247.5 49.5 L246.5 49.7 L245.5 49.7 L244.5 49.7 L243.5 49.7 L242.5 49.7 L241.5 49.9 L240.5 49.9 L239.5 49.9 L238.5 49.9 L237.5 50.1 L236.5 50.1 L235.5 50.2 L234.5 50.2 L233.5 50.2 L232.5 50.3 L231.5 50.5 L230.5 50.5 L229.5 50.5 L228.5 50.5 L227.5 50.5 L226.5 50.7 L225.5 50.9 L224.5 50.9 L223.5 50.9 L222.5 50.9 L221.5 50.9 L220.5 51.1 L219.5 51.2 L218.5 51.2 L217.5 51.2 L216.5 51.4 L215.5 51.4 L214.5 51.5 L213.5 51.5 L212.5 51.5 L211.5 51.6 L210.5 51.8 L209.5 51.8 L208.5 51.8 L207.5 51.8 L206.5 51.8 L205.5 52.1 L204.5 52.2 L203.5 52.2 L202.5 52.2 L201.5 52.3 L200.5 52.3 L199.5 52.5 L198.5 52.5 L197.5 52.5 L196.5 52.5 L195.5 52.8 L194.5 52.8 L193.5 52.9 L192.5 52.9 L191.5 52.9 L190.5 53.1 L189.5 53.3 L188.5 53.3 L187.5 53.3 L186.5 53.3 L185.5 53.3 L184.5 53.6 L183.5 53.7 L182.5 53.7 L181.5 53.7 L180.5 53.9 L179.5 53.9 L178.5 54.1 L177.5 54.1 L176.5 54.1 L175.5 54.1 L174.5 54.4 L173.5 54.4 L172.5 54.5 L171.5 54.5 L170.5 54.4 L169.5 54.8 L168.5 54.9 L167.5 54.9 L166.5 54.9 L165.5 55 L164.5 55 L163.5 55.3 L162.5 55.4 L161.5 55.4 L160.5 55.4 L159.5 55.7 L158.5 55.7 L157.5 55.8 L156.5 55.8 L155.5 55.8 L154.5 56 L153.5 56.3 L152.5 56.3 L151.5 56.3 L150.5 56.3 L149.5 56.2 L148.5 56.6 L147.5 56.8 L146.5 56.8 L145.5 56.8 L144.5 56.9 L143.5 56.9 L142.5 57.2 L141.5 57.3 L140.5 57.3 L139.5 57.3 L138.5 57.6 L137.5 57.6 L136.5 57.8 L135.5 57.8 L134.5 57.7 L133.5 58 L132.5 58.3 L131.5 58.3 L130.5 58.3 L129.5 58.3 L128.5 58.3 L127.5 58.7 L126.5 58.9 L125.5 58.9 L124.5 58.9 L123.5 59.1 L122.5 59.1 L121.5 59.4 L120.5 59.4 L119.5 59.4 L118.5 59.4 L117.5 59.9 L116.5 59.9 L115.5 60 L114.5 60 L113.5 59.9 L112.5 60.3 L111.5 60.6 L110.5 60.6 L109.5 60.6 L108.5 60.6 L107.5 60.6 L106.5 61.1 L105.5 61.2 L104.5 61.2 L103.5 61.2 L102.5 61.5 L101.5 61.5 L100.5 61.8 L99.5 61.8 L98.5 61.8 L97.5 61.9 L96.5 62.4 L95.5 62.4 L94.5 62.5 L93.5 62.5 L92.5 62.3 L91.5 62.9 L90.5 63.1 L89.5 63.1 L88.5 63.1 L87.5 63.3 L86.5 63.3 L85.5 63.7 L84.5 63.8 L83.5 63.8 L82.5 63.8 L81.5 63.4 L80.5 63.3 L79.5 60.8 L78.5 58 L77.5 58 L76.5 54.9 L75.5 51.7 L74.5 51.7 L73.5 48.8 L72.5 45.7 L71.5 45.7 L70.5 42.5 Z" style="fill: var(--ink-2)"/>
+          <line class="d-rule" x1="70" y1="40" x2="660" y2="40"/>
+          <line x1="70" y1="66" x2="70" y2="103" style="stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <rect class="d-box-acc" x="70" y="103" width="140" height="26" rx="3"/>
+          <path class="d-ln-acc" d="M70 127 L72.4 126.9 L74.7 126.8 L77.1 126.4 L79.5 126 L81.9 125.5 L84.2 124.8 L86.6 124.1 L89 123.2 L91.4 122.3 L93.7 121.3 L96.1 120.3 L98.5 119.2 L100.8 118 L103.2 116.9 L105.6 115.7 L108 114.5 L110.3 113.4 L112.7 112.3 L115.1 111.2 L117.5 110.2 L119.8 109.2 L122.2 108.3 L124.6 107.5 L126.9 106.8 L129.3 106.2 L131.7 105.8 L134.1 105.4 L136.4 105.1 L138.8 105 L141.2 105 L143.6 105.1 L145.9 105.4 L148.3 105.8 L150.7 106.2 L153.1 106.8 L155.4 107.5 L157.8 108.3 L160.2 109.2 L162.5 110.2 L164.9 111.2 L167.3 112.3 L169.7 113.4 L172 114.5 L174.4 115.7 L176.8 116.9 L179.2 118 L181.5 119.2 L183.9 120.3 L186.3 121.3 L188.6 122.3 L191 123.2 L193.4 124.1 L195.8 124.8 L198.1 125.5 L200.5 126 L202.9 126.4 L205.3 126.8 L207.6 126.9 L210 127"/>
+          <text class="d-al" x="60" y="120" text-anchor="end">m = 0</text>
+          <line x1="140" y1="66" x2="140" y2="139" style="stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <rect class="d-box-acc" x="140" y="139" width="140" height="26" rx="3"/>
+          <path class="d-ln-acc" d="M140 163 L142.4 162.9 L144.7 162.8 L147.1 162.4 L149.5 162 L151.9 161.5 L154.2 160.8 L156.6 160.1 L159 159.2 L161.4 158.3 L163.7 157.3 L166.1 156.3 L168.5 155.2 L170.8 154 L173.2 152.9 L175.6 151.7 L178 150.5 L180.3 149.4 L182.7 148.3 L185.1 147.2 L187.5 146.2 L189.8 145.2 L192.2 144.3 L194.6 143.5 L196.9 142.8 L199.3 142.2 L201.7 141.8 L204.1 141.4 L206.4 141.1 L208.8 141 L211.2 141 L213.6 141.1 L215.9 141.4 L218.3 141.8 L220.7 142.2 L223.1 142.8 L225.4 143.5 L227.8 144.3 L230.2 145.2 L232.5 146.2 L234.9 147.2 L237.3 148.3 L239.7 149.4 L242 150.5 L244.4 151.7 L246.8 152.9 L249.2 154 L251.5 155.2 L253.9 156.3 L256.3 157.3 L258.6 158.3 L261 159.2 L263.4 160.1 L265.8 160.8 L268.1 161.5 L270.5 162 L272.9 162.4 L275.3 162.8 L277.6 162.9 L280 163"/>
+          <text class="d-al" x="60" y="156" text-anchor="end">m = 1</text>
+          <line x1="210" y1="66" x2="210" y2="175" style="stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <rect class="d-box-acc" x="210" y="175" width="140" height="26" rx="3"/>
+          <path class="d-ln-acc" d="M210 199 L212.4 198.9 L214.7 198.8 L217.1 198.4 L219.5 198 L221.9 197.5 L224.2 196.8 L226.6 196.1 L229 195.2 L231.4 194.3 L233.7 193.3 L236.1 192.3 L238.5 191.2 L240.8 190 L243.2 188.9 L245.6 187.7 L248 186.5 L250.3 185.4 L252.7 184.3 L255.1 183.2 L257.5 182.2 L259.8 181.2 L262.2 180.3 L264.6 179.5 L266.9 178.8 L269.3 178.2 L271.7 177.8 L274.1 177.4 L276.4 177.1 L278.8 177 L281.2 177 L283.6 177.1 L285.9 177.4 L288.3 177.8 L290.7 178.2 L293.1 178.8 L295.4 179.5 L297.8 180.3 L300.2 181.2 L302.5 182.2 L304.9 183.2 L307.3 184.3 L309.7 185.4 L312 186.5 L314.4 187.7 L316.8 188.9 L319.2 190 L321.5 191.2 L323.9 192.3 L326.3 193.3 L328.6 194.3 L331 195.2 L333.4 196.1 L335.8 196.8 L338.1 197.5 L340.5 198 L342.9 198.4 L345.3 198.8 L347.6 198.9 L350 199"/>
+          <text class="d-al" x="60" y="192" text-anchor="end">m = 2</text>
+          <line x1="280" y1="66" x2="280" y2="211" style="stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <rect class="d-box-acc" x="280" y="211" width="140" height="26" rx="3"/>
+          <path class="d-ln-acc" d="M280 235 L282.4 234.9 L284.7 234.8 L287.1 234.4 L289.5 234 L291.9 233.5 L294.2 232.8 L296.6 232.1 L299 231.2 L301.4 230.3 L303.7 229.3 L306.1 228.3 L308.5 227.2 L310.8 226 L313.2 224.9 L315.6 223.7 L318 222.5 L320.3 221.4 L322.7 220.3 L325.1 219.2 L327.5 218.2 L329.8 217.2 L332.2 216.3 L334.6 215.5 L336.9 214.8 L339.3 214.2 L341.7 213.8 L344.1 213.4 L346.4 213.1 L348.8 213 L351.2 213 L353.6 213.1 L355.9 213.4 L358.3 213.8 L360.7 214.2 L363.1 214.8 L365.4 215.5 L367.8 216.3 L370.2 217.2 L372.5 218.2 L374.9 219.2 L377.3 220.3 L379.7 221.4 L382 222.5 L384.4 223.7 L386.8 224.9 L389.2 226 L391.5 227.2 L393.9 228.3 L396.3 229.3 L398.6 230.3 L401 231.2 L403.4 232.1 L405.8 232.8 L408.1 233.5 L410.5 234 L412.9 234.4 L415.3 234.8 L417.6 234.9 L420 235"/>
+          <text class="d-al" x="60" y="228" text-anchor="end">m = 3</text>
+          <text class="d-s" x="438" y="120">samples 0 … K−1  → DFT → column m</text>
+          <text class="d-s" x="438" y="156">samples H … H+K−1  → DFT → column m</text>
+          <text class="d-s" x="438" y="192">samples 2H … 2H+K−1  → DFT → column m</text>
+          <text class="d-s" x="438" y="228">samples 3H … 3H+K−1  → DFT → column m</text>
+          <line class="d-ln-acc" x1="70" y1="86" x2="140" y2="86" marker-start="url(#asp06-ah2)" marker-end="url(#asp06-ah2)" style="stroke-width:1.4"/>
+          <text class="d-s" x="148" y="90" style="fill: var(--accent)">hop H</text>
+          <text class="d-s" x="202" y="192" text-anchor="end">starts at sample 2H</text>
+          <line class="d-ln-acc" x1="280" y1="250" x2="420" y2="250" marker-start="url(#asp06-ah2)" marker-end="url(#asp06-ah2)" style="stroke-width:1.4"/>
+          <text class="d-s" x="350.0" y="265" text-anchor="middle" style="fill: var(--accent)">frame size K</text>
+          </svg>
+        </div>
+        <figcaption><b>Framing with overlap.</b> Four frames with \(K = 2H\), so neighbours overlap by half. Frame \(m\) starts at sample \(mH\) and covers samples \(mH\) to \(mH + K - 1\). Each frame is windowed (a bell-shaped window is drawn, as used in practice) and gives one DFT. The waveform is synthetic.</figcaption>
+      </figure>
+      <p>Why overlapping frames are needed, and how windowing relates to spectral leakage, was covered in V6 on audio feature-extraction pipelines (<a href="asp-02.html">Part 2</a>). The time-domain features of <a href="asp-03.html">Part 3</a> used the same frames and hop length.</p>
+    </section>
+
+    <section id="dft-to-stft">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=574s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 9:34</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=647s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 10:47 m is time</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=814s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 13:34 x(n + mH)</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=944s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 15:44 the window</a>
+        </div>
+        <h2>From the DFT formula to the STFT formula</h2>
+      </div>
+      <p>The maths comes from comparing the two formulas piece by piece:</p>
+      <div class="eq">\[ \hat{x}(k) = \sum_{n=0}^{N-1} x(n)\cdot e^{-i2\pi n\frac{k}{N}} \qquad\qquad S(m,k) = \sum_{n=0}^{N-1} x(n+mH)\cdot w(n)\cdot e^{-i2\pi n\frac{k}{N}} \]</div>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Piece</th><th>DFT</th><th>STFT</th></tr></thead>
+          <tbody>
+            <tr><td>Output</td><td>\(\hat{x}(k)\): depends on frequency only</td><td>\(S(m,k)\): depends on frequency \(k\) and time (frame) \(m\)</td></tr>
+            <tr><td>Sum up to \(N\)</td><td>\(N\) = every sample in the signal</td><td>\(N\) = the frame size, the samples in one frame</td></tr>
+            <tr><td>Signal</td><td>\(x(n)\): the whole signal</td><td>\(x(n+mH)\): only the samples of frame \(m\)</td></tr>
+            <tr><td>Window</td><td>none</td><td>\(w(n)\), multiplied sample by sample</td></tr>
+            <tr><td>Last factor</td><td>\(e^{-i2\pi nk/N}\): a pure tone of frequency \(k/N\)</td><td>the same</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ol>
+        <li><b>The output.</b> In the DFT, \(k\) stands in for frequency, and \(\hat{x}(k)\) is the complex Fourier coefficient of the \(k\)-th frequency. A complex coefficient carries two things, magnitude and phase (see <a href="asp-04.html">Part 4</a>). The STFT output \(S\) depends on \(k\) and also on \(m\), which stands in for time: \(m\) is the number of the frame we are in. So \(S(m,k)\) is the Fourier coefficient of the \(k\)-th frequency bin in the \(m\)-th frame (the \(m\)-th <b>temporal bin</b>). It is still a complex number with a magnitude and a phase.</li>
+        <li><b>The sum.</b> Both formulas sum over time, which in the discrete world means over samples. In the DFT, \(N\) is the number of samples in the whole signal. In the STFT, \(N\) is the frame size, because only one frame is summed.</li>
+        <li><b>The signal.</b> The DFT uses every sample \(x(n)\). The STFT uses \(x(n+mH)\). The product \(mH\) (frame number times hop size) is the <b>starting sample of the current frame</b>. Adding \(n\), which runs from 0 to frame size − 1, walks through every sample of that frame.</li>
+        <li><b>The window.</b> The STFT multiplies the frame's samples by the window function \(w(n)\), which gives the windowed signal for that one frame.</li>
+        <li><b>The last step is the same in both.</b> Multiply by a pure tone with frequency \(k/N\). This projects the (windowed) signal onto that tone, decomposing it into frequency components.</li>
+      </ol>
+      <p class="note">On the slides the frames are numbered \(m = 1, 2, 3\). With \(x(n + mH)\), the frame that starts at sample 0 has \(m = 0\), so in the formula frames are counted from 0. The later slides also write the frame size as \(K\), the same number as \(N\) here.</p>
+      <div class="result">
+        <span class="lbl">The short-time Fourier transform</span>
+        \[ S(m,k) = \sum_{n=0}^{N-1} x(n+mH)\, w(n)\, e^{-i2\pi n\frac{k}{N}} \]
+        <p>For each frame \(m\): take the \(N\) samples starting at \(mH\), multiply them by the window, and take their DFT. Each \(S(m,k)\) is a complex Fourier coefficient for frequency bin \(k\) in frame \(m\).</p>
+      </div>
+
+      <figure id="frames-fig">
+        <div class="controls">
+          <label for="frames-m">Frame \(m\)</label>
+          <input type="range" id="frames-m" min="0" max="98" step="1" value="22">
+          <output id="frames-m-out" for="frames-m">22</output>
+          <button class="btn" id="frames-play" type="button">Play through the frames</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Samples mH … mH + K − 1</span><span class="v mine" id="frames-span">–</span></div>
+          <div><span class="k">Time span</span><span class="v" id="frames-time">–</span></div>
+          <div><span class="k">Loudest bin</span><span class="v" id="frames-peak">–</span></div>
+        </div>
+        <div class="status" id="frames-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="frames-svg" viewBox="0 0 640 452" role="img" aria-label="Top: a synthetic signal of four notes, three clicks and two quiet steady tones, with frame m highlighted. Middle: the samples of frame m, the Hann window, and the windowed frame. Bottom left: the power spectrum of frame m in decibels, with frequency upwards. Bottom right: the spectrogram filled in from frame 0 up to frame m, with frame m outlined."></svg></div>
+        <figcaption><b>Computing \(S(m,k)\) one frame at a time (synthetic signal).</b> 1.6 s at a sample rate of 8000 Hz: four notes (C5, E5, G5, C6, each with two harmonics), three short clicks, and two quiet steady tones at 2700 and 2800 Hz. Frame size \(K = 256\), hop \(H = 128\), Hann window: 99 frames and 129 bins. Move the slider: the frame's spectrum, turned on its side at the bottom left, becomes column \(m\) of the matrix on the right. The middle panel is rescaled for each frame.</figcaption>
+      </figure>
+    </section>
+
+    <section id="outputs">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1045s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 17:25</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1139s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 18:59 how many bins</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1313s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 21:53 worked example</a>
+        </div>
+        <h2>What comes out: a spectral matrix</h2>
+      </div>
+      <ul>
+        <li><b>DFT</b>: a <dfn>spectral vector</dfn>, one complex Fourier coefficient per frequency bin. It is one-dimensional and says nothing about time, because everything is averaged over the whole signal.</li>
+        <li><b>STFT</b>: a <dfn>spectral matrix</dfn> of shape (number of frequency bins, number of frames), with a complex Fourier coefficient for every bin in every frame. We keep the frequency information and gain time information through the frames.</li>
+      </ul>
+      <p>Both dimensions can be computed in advance. With frame size \(K\) and hop size \(H\):</p>
+      <div class="eq">\[ \#\,\text{frequency bins} = \frac{K}{2} + 1 \qquad\qquad \#\,\text{frames} = \frac{\text{samples} - K}{H} + 1 \]</div>
+      <p><b>Why \(K/2 + 1\) bins?</b> From the DFT video, a DFT gives as many frequency bins as it has input samples, so a frame of \(K\) samples should give \(K\) bins. But the DFT has mirror symmetry around its centre frequency, the Nyquist frequency: the second half repeats the information in the first half. That half is redundant, so the STFT keeps only the first half, from 0 Hz up to and including the Nyquist bin, which is \(K/2 + 1\) bins.</p>
+      <p><b>Why that many frames?</b> He leaves this formula as an exercise. Not in the video: the last frame has to fit inside the signal, so its first sample \((\#\text{frames} - 1)\,H\) can be at most samples − \(K\). That gives \(\#\text{frames} - 1 = (\text{samples} - K)/H\), rounded down when it does not divide exactly.</p>
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 292" role="img" aria-label="Left: the magnitudes of the 16 DFT coefficients of one 16-sample frame. Bins 9 to 15 mirror bins 7 to 1 around bin 8, the Nyquist frequency, so only bins 0 to 8, that is K over 2 plus 1 equals 9 bins, are kept. Right: the STFT stacks one such column per frame into a matrix with frequency bins as rows and frames as columns.">
+          <defs><marker id="asp06-ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <text class="d-h" x="20" y="20">One frame of K = 16 samples gives 16 bins</text>
+          <rect x="28" y="194.6" width="13" height="1.4" style="fill: var(--accent)"/>
+          <text class="d-al" x="34.5" y="210" text-anchor="middle">0</text>
+          <rect x="45" y="174.8" width="13" height="21.2" style="fill: var(--accent)"/>
+          <text class="d-al" x="51.5" y="210" text-anchor="middle">1</text>
+          <rect x="62" y="89.8" width="13" height="106.2" style="fill: var(--accent)"/>
+          <text class="d-al" x="68.5" y="210" text-anchor="middle">2</text>
+          <rect x="79" y="76" width="13" height="120" style="fill: var(--accent)"/>
+          <text class="d-al" x="85.5" y="210" text-anchor="middle">3</text>
+          <rect x="96" y="170.5" width="13" height="25.5" style="fill: var(--accent)"/>
+          <text class="d-al" x="102.5" y="210" text-anchor="middle">4</text>
+          <rect x="113" y="119.2" width="13" height="76.8" style="fill: var(--accent)"/>
+          <text class="d-al" x="119.5" y="210" text-anchor="middle">5</text>
+          <rect x="130" y="137.8" width="13" height="58.2" style="fill: var(--accent)"/>
+          <text class="d-al" x="136.5" y="210" text-anchor="middle">6</text>
+          <rect x="147" y="185.8" width="13" height="10.2" style="fill: var(--accent)"/>
+          <text class="d-al" x="153.5" y="210" text-anchor="middle">7</text>
+          <rect x="164" y="192.8" width="13" height="3.2" style="fill: var(--accent)"/>
+          <text class="d-al" x="170.5" y="210" text-anchor="middle">8</text>
+          <rect x="181" y="185.8" width="13" height="10.2" style="fill: var(--rule)"/>
+          <text class="d-al" x="187.5" y="210" text-anchor="middle">9</text>
+          <rect x="198" y="137.8" width="13" height="58.2" style="fill: var(--rule)"/>
+          <text class="d-al" x="204.5" y="210" text-anchor="middle">10</text>
+          <rect x="215" y="119.2" width="13" height="76.8" style="fill: var(--rule)"/>
+          <text class="d-al" x="221.5" y="210" text-anchor="middle">11</text>
+          <rect x="232" y="170.5" width="13" height="25.5" style="fill: var(--rule)"/>
+          <text class="d-al" x="238.5" y="210" text-anchor="middle">12</text>
+          <rect x="249" y="76" width="13" height="120" style="fill: var(--rule)"/>
+          <text class="d-al" x="255.5" y="210" text-anchor="middle">13</text>
+          <rect x="266" y="89.8" width="13" height="106.2" style="fill: var(--rule)"/>
+          <text class="d-al" x="272.5" y="210" text-anchor="middle">14</text>
+          <rect x="283" y="174.8" width="13" height="21.2" style="fill: var(--rule)"/>
+          <text class="d-al" x="289.5" y="210" text-anchor="middle">15</text>
+          <line class="d-rule" x1="24" y1="196" x2="300" y2="196"/>
+          <line class="d-ln d-dash" x1="170.5" y1="52" x2="170.5" y2="198"/>
+          <text class="d-s" x="174.5" y="232" text-anchor="middle">k = K/2: Nyquist, sr/2</text>
+          <text class="d-s" x="28" y="232">k = 0: 0 Hz</text>
+          <text class="d-s" x="28" y="44" style="fill: var(--accent)">kept: K/2 + 1 = 9 bins</text>
+          <text class="d-s" x="300" y="44" text-anchor="end">mirror image, dropped</text>
+          <text class="d-al" x="28" y="252">bins k and K − k: same magnitude</text>
+          <line class="d-rule" x1="324" y1="8" x2="324" y2="284"/>
+          <text class="d-h" x="344" y="20">The STFT: one column per frame</text>
+          <rect class="d-box" x="400" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="400" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="422" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="444" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="466" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box-acc" x="488" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="510" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="532" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="554" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="576" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="598" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="620" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="50" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="65" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="80" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="95" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="110" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="125" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="140" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="155" width="22" height="15" style="stroke-width: 1"/>
+          <rect class="d-box" x="642" y="170" width="22" height="15" style="stroke-width: 1"/>
+          <text class="d-al" x="392" y="182" text-anchor="end">k = 0</text>
+          <text class="d-al" x="392" y="61" text-anchor="end">k = K/2</text>
+          <text class="d-s" x="392" y="121.5" text-anchor="end">bins</text>
+          <text class="d-al" x="400" y="199">m = 0</text>
+          <text class="d-al" x="499.0" y="199" text-anchor="middle" style="fill: var(--accent)">m</text>
+          <text class="d-s" x="664" y="199" text-anchor="end">frames →</text>
+          <text class="d-s" x="499.0" y="42" text-anchor="middle" style="fill: var(--accent)">S(m, k) for k = 0 … K/2</text>
+          <text class="d-t" x="344" y="231">shape = (K/2 + 1, number of frames)</text>
+          <text class="d-s" x="344" y="253">10,000 samples, K = 1000, H = 500 → (501, 19)</text>
+          <text class="d-s" x="344" y="273">each entry is a complex Fourier coefficient</text>
+          </svg>
+        </div>
+        <figcaption><b>Where \(K/2 + 1\) comes from.</b> Left: the magnitudes of all 16 DFT coefficients of one windowed 16-sample frame (synthetic). Bin \(16 - k\) has the same magnitude as bin \(k\), so bins 9 to 15 repeat bins 7 to 1 and are dropped. Right: the STFT puts the kept bins of each frame into one column of a matrix.</figcaption>
+      </figure>
+      <div class="result">
+        <span class="lbl">Worked example (slides)</span>
+        <p>Signal of 10,000 samples, frame size \(K = 1000\), hop size \(H = 500\).</p>
+        \[ \#\,\text{bins} = \frac{1000}{2} + 1 = 501, \qquad \#\,\text{frames} = \frac{10000 - 1000}{500} + 1 = 19, \qquad \text{STFT shape} = (501,\ 19) \]
+        <p>The 501 bins divide the range from 0 Hz to sr/2 (the Nyquist frequency) into equal steps. The first dimension is frequency and the second is time, counted in frames.</p>
+      </div>
+      <p class="note">Not in the video: equal steps means bin \(k\) sits at \(k \cdot \text{sr}/K\) Hz. Here the spacing is \((\text{sr}/2)/500 = \text{sr}/1000\).</p>
+    </section>
+
+    <section id="frame-size">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1416s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 23:36</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1515s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 25:15 trade-off</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1645s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 27:25 depends on the task</a>
+        </div>
+        <h2>Frame size and the time–frequency trade-off</h2>
+      </div>
+      <p>The STFT's output depends on the parameters we pass, so the same signal gives different results with different settings. The first parameter is the <b>frame size</b>: how big the chunks are. It is counted in samples (at this point he says frames, a slip). Typical values are 512, 1024, 2048, 4096 and 8192.</p>
+      <p>These are powers of 2 on purpose. As earlier videos explained (<a href="asp-02.html">Part 2</a> and <a href="asp-05.html">Part 5</a>), a power-of-2 frame size lets us compute the DFT with the <dfn>fast Fourier transform</dfn> (FFT), a quick and computationally efficient algorithm.</p>
+      <p>Choosing the frame size involves the <dfn>time–frequency trade-off</dfn>:</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Frame size</th><th>Frequency resolution</th><th>Time resolution</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Larger ↑</td><td>better ↑</td><td>worse ↓</td><td>More samples give more frequency bins, but each frame spans a longer stretch of time.</td></tr>
+            <tr><td>Smaller ↓</td><td>worse ↓</td><td>better ↑</td><td>Fewer bins, but each DFT covers a shorter stretch of time.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Samples are a proxy for time, so a frame with more samples looks at a longer chunk of time. Improving one resolution degrades the other: they are inversely related.</p>
+      <p>There is no way to remove the trade-off, only heuristics. Most of the time you look for a frame size that is a reasonable compromise, and the right choice depends on the problem. Some problems need fine frequency resolution, so take a bigger frame. Others, such as <b>onset detection</b>, care less about frequency and more about knowing precisely when things happen, so they want good time resolution and a smaller frame.</p>
+      <p class="callout">Not in the video: the bin spacing is sr/\(K\) and the frame lasts \(K\)/sr, so their product is always 1. At sr = 22,050 Hz, \(K = 2048\) gives 10.8 Hz bins and 92.9 ms frames, while \(K = 512\) gives 43.1 Hz bins and 23.2 ms frames. The <a href="#spec-fig">spectrogram explorer</a> below lets you see the trade-off.</p>
+    </section>
+
+    <section id="hop-window">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1715s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 28:35</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1747s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 29:07 window function</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1777s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 29:37 Hann window</a>
+        </div>
+        <h2>Hop size and the window function</h2>
+      </div>
+      <p>The second parameter is the <b>hop size</b>, the number of samples we slide right to start a new frame. Typical values are again powers of 2: 256, 512, 1024, 2048, 4096. It can also be given relative to the frame size \(K\): \(\tfrac12 K\), \(\tfrac14 K\) or \(\tfrac18 K\). Both ways of stating it, absolute and relative, are common.</p>
+      <p>The third parameter is the <b>window function</b>. The STFT depends on the window as well as on the signal, because each window shapes (modulates) the frame differently, and that changes the result.</p>
+      <p>The rectangular window from earlier is hardly used in digital signal processing, because it creates discontinuities at the edges of each frame. Bell-shaped windows avoid them. The most important is the <dfn>Hann window</dfn>: he estimates you will use it about 90% of the time when you compute an STFT, perhaps without even knowing it.</p>
+      <div class="eq">\[ w(k) = 0.5\cdot\left(1 - \cos\frac{2\pi k}{K-1}\right), \qquad k = 1, \dots, K \]</div>
+      <p class="note">The slide counts \(k\) from 1 to \(K\). The usual form counts \(k = 0, \dots, K-1\), which makes both end values exactly 0, with the peak of 1 in the middle. Not in the video: librosa's default <code>window="hann"</code> is the periodic version, with \(K\) in place of \(K - 1\), which suits overlapping frames.</p>
+      <p>Applied to a frame, the Hann window leaves the middle of the frame almost unchanged and squashes the samples towards zero as they approach either end. That removes the discontinuities at the edges. Why this matters, through spectral leakage, is in V6 (<a href="asp-02.html">Part 2</a>).</p>
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 318" role="img" aria-label="Two columns. Left, rectangular window: the frame, a window that is 1 inside the frame and 0 outside, and their product, which jumps abruptly from zero to the signal value at both edges of the frame. Right, Hann window: the same frame, a bell-shaped window, and their product, which fades smoothly to zero at both edges.">
+          <text class="d-h" x="40" y="20">Rectangular window</text>
+          <line class="d-rule" x1="40" y1="62" x2="330" y2="62"/>
+          <text class="d-al" x="40" y="32">x(k)</text>
+          <line class="d-rule" x1="40" y1="138" x2="330" y2="138"/>
+          <text class="d-al" x="40" y="108">w(k)</text>
+          <line class="d-rule" x1="40" y1="222" x2="330" y2="222"/>
+          <text class="d-al" x="40" y="192">x(k) · w(k)</text>
+          <line x1="74.6" y1="36" x2="74.6" y2="88" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="74.6" y1="112" x2="74.6" y2="164" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="74.6" y1="196" x2="74.6" y2="248" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="295.4" y1="36" x2="295.4" y2="88" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="295.4" y1="112" x2="295.4" y2="164" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="295.4" y1="196" x2="295.4" y2="248" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <path class="d-ln" d="M40 62.9 L40.9 57.1 L41.7 55.6 L42.6 53.7 L43.5 55.2 L44.3 53.9 L45.2 45.7 L46.1 50.6 L46.9 59.5 L47.8 40.8 L48.7 54.7 L49.5 56.9 L50.4 53.6 L51.3 58.9 L52.1 66.3 L53 60.3 L53.9 62.6 L54.7 59.2 L55.6 69.2 L56.4 55.4 L57.3 70.9 L58.2 79.1 L59 66.7 L59.9 73.3 L60.8 81.6 L61.6 65.3 L62.5 67.5 L63.4 65.7 L64.2 58.5 L65.1 71.1 L66 67.5 L66.8 63.2 L67.7 72.9 L68.6 60.1 L69.4 65.6 L70.3 58.5 L71.2 60.1 L72 59.8 L72.9 59.8 L73.8 48.1 L74.6 45.7 L75.5 56.4 L76.4 51.9 L77.2 49.3 L78.1 54.6 L79 69 L79.8 58.2 L80.7 63.5 L81.6 46.4 L82.4 54.4 L83.3 54.8 L84.1 66 L85 72.8 L85.9 65.8 L86.7 58.7 L87.6 72 L88.5 65.7 L89.3 73.2 L90.2 59.3 L91.1 66.4 L91.9 83.1 L92.8 73.8 L93.7 59.6 L94.5 76.5 L95.4 58.5 L96.3 68.5 L97.1 64.2 L98 73.1 L98.9 50.4 L99.7 63.4 L100.6 54.4 L101.5 65.2 L102.3 53.1 L103.2 65.4 L104.1 45.8 L104.9 47 L105.8 66.7 L106.7 59.9 L107.5 55.2 L108.4 63.9 L109.3 45.6 L110.1 50.1 L111 57.1 L111.9 59.6 L112.7 66.7 L113.6 58.7 L114.4 56.5 L115.3 65.4 L116.2 51.9 L117 61.8 L117.9 61.9 L118.8 77.3 L119.6 71.1 L120.5 61.5 L121.4 72.8 L122.2 65.4 L123.1 57.7 L124 72.2 L124.8 71.2 L125.7 66.8 L126.6 78.2 L127.4 66.7 L128.3 78.2 L129.2 74.3 L130 58.3 L130.9 64.3 L131.8 57.8 L132.6 57.5 L133.5 51.5 L134.4 64.7 L135.2 71 L136.1 53.2 L137 53.6 L137.8 72.3 L138.7 48.2 L139.6 58.8 L140.4 54.8 L141.3 50.4 L142.1 49.6 L143 57.4 L143.9 56.9 L144.7 54.9 L145.6 52 L146.5 62.1 L147.3 56.5 L148.2 72.5 L149.1 69 L149.9 49.4 L150.8 65.3 L151.7 65 L152.5 73.5 L153.4 80.1 L154.3 63 L155.1 66.3 L156 63.3 L156.9 73 L157.7 72.6 L158.6 70.7 L159.5 61.8 L160.3 67.4 L161.2 72.8 L162.1 72.5 L162.9 60.6 L163.8 68.1 L164.7 67.8 L165.5 65.4 L166.4 68.5 L167.3 55.2 L168.1 56.7 L169 61.3 L169.9 54.6 L170.7 53.3 L171.6 51.9 L172.4 55.9 L173.3 50.7 L174.2 58.1 L175 50.4 L175.9 65.6 L176.8 40.6 L177.6 54.4 L178.5 57.2 L179.4 54.9 L180.2 59.2 L181.1 67.9 L182 57.4 L182.8 61.9 L183.7 81 L184.6 69.9 L185.4 63.1 L186.3 59.7 L187.2 59.7 L188 57.8 L188.9 62.8 L189.8 80.5 L190.6 71 L191.5 59.8 L192.4 65 L193.2 64.4 L194.1 63.9 L195 64.2 L195.8 73.8 L196.7 73.7 L197.6 53.6 L198.4 50.7 L199.3 52.3 L200.1 59 L201 42.5 L201.9 50.8 L202.7 65.6 L203.6 60.9 L204.5 55 L205.3 52.9 L206.2 62.6 L207.1 44 L207.9 49.2 L208.8 57.3 L209.7 57 L210.5 58.9 L211.4 63.4 L212.3 60.7 L213.1 74.3 L214 62.1 L214.9 52.6 L215.7 58.9 L216.6 53.5 L217.5 65 L218.3 72.6 L219.2 80.5 L220.1 79.3 L220.9 65.7 L221.8 68.9 L222.7 72.6 L223.5 68.4 L224.4 84 L225.3 60.7 L226.1 67.7 L227 58.9 L227.9 59.1 L228.7 77 L229.6 54.6 L230.4 52.7 L231.3 68.6 L232.2 54.3 L233 63.7 L233.9 56.3 L234.8 58.3 L235.6 65.3 L236.5 57.9 L237.4 56 L238.2 48.6 L239.1 51 L240 65.6 L240.8 62.3 L241.7 56.8 L242.6 65.7 L243.4 60.6 L244.3 50.1 L245.2 60.4 L246 68.3 L246.9 75.2 L247.8 66.5 L248.6 64.7 L249.5 68.5 L250.4 68.3 L251.2 77 L252.1 72.1 L253 73.8 L253.8 60.3 L254.7 70.1 L255.6 70.1 L256.4 79.7 L257.3 61.8 L258.1 48.9 L259 56.1 L259.9 62.8 L260.7 56.9 L261.6 69.2 L262.5 54.5 L263.3 58.9 L264.2 51 L265.1 59.3 L265.9 63.2 L266.8 54.8 L267.7 52.9 L268.5 58.2 L269.4 53.6 L270.3 48.9 L271.1 65.5 L272 52.2 L272.9 57.9 L273.7 64.4 L274.6 57.6 L275.5 57.1 L276.3 70.2 L277.2 63.9 L278.1 61 L278.9 64 L279.8 66.2 L280.7 45.5 L281.5 68.3 L282.4 69.3 L283.3 79.1 L284.1 73.8 L285 77.4 L285.9 62.9 L286.7 73.2 L287.6 76.8 L288.4 68.3 L289.3 59.1 L290.2 57 L291 62.9 L291.9 57.9 L292.8 57.2 L293.6 63.6 L294.5 57.5 L295.4 57.6 L296.2 52.2 L297.1 53.8 L298 56.7 L298.8 52.9 L299.7 63.9 L300.6 48.5 L301.4 58.1 L302.3 51.8 L303.2 58.5 L304 58.3 L304.9 62.2 L305.8 64.3 L306.6 54.4 L307.5 56.8 L308.4 67.3 L309.2 65.2 L310.1 63.5 L311 58.3 L311.8 64.1 L312.7 56.6 L313.6 72.2 L314.4 73.6 L315.3 70.5 L316.1 79.8 L317 53.2 L317.9 70.6 L318.7 60.9 L319.6 78.4 L320.5 67.2 L321.3 65.4 L322.2 66.5 L323.1 69.6 L323.9 72 L324.8 63.9 L325.7 65 L326.5 58 L327.4 58.6 L328.3 65.1 L329.1 56.4 L330 49.9" style="stroke-width: 1"/>
+          <path class="d-ln-acc" d="M40 148 L40.9 148 L41.7 148 L42.6 148 L43.5 148 L44.3 148 L45.2 148 L46.1 148 L46.9 148 L47.8 148 L48.7 148 L49.5 148 L50.4 148 L51.3 148 L52.1 148 L53 148 L53.9 148 L54.7 148 L55.6 148 L56.4 148 L57.3 148 L58.2 148 L59 148 L59.9 148 L60.8 148 L61.6 148 L62.5 148 L63.4 148 L64.2 148 L65.1 148 L66 148 L66.8 148 L67.7 148 L68.6 148 L69.4 148 L70.3 148 L71.2 148 L72 148 L72.9 148 L73.8 148 L74.6 114 L75.5 114 L76.4 114 L77.2 114 L78.1 114 L79 114 L79.8 114 L80.7 114 L81.6 114 L82.4 114 L83.3 114 L84.1 114 L85 114 L85.9 114 L86.7 114 L87.6 114 L88.5 114 L89.3 114 L90.2 114 L91.1 114 L91.9 114 L92.8 114 L93.7 114 L94.5 114 L95.4 114 L96.3 114 L97.1 114 L98 114 L98.9 114 L99.7 114 L100.6 114 L101.5 114 L102.3 114 L103.2 114 L104.1 114 L104.9 114 L105.8 114 L106.7 114 L107.5 114 L108.4 114 L109.3 114 L110.1 114 L111 114 L111.9 114 L112.7 114 L113.6 114 L114.4 114 L115.3 114 L116.2 114 L117 114 L117.9 114 L118.8 114 L119.6 114 L120.5 114 L121.4 114 L122.2 114 L123.1 114 L124 114 L124.8 114 L125.7 114 L126.6 114 L127.4 114 L128.3 114 L129.2 114 L130 114 L130.9 114 L131.8 114 L132.6 114 L133.5 114 L134.4 114 L135.2 114 L136.1 114 L137 114 L137.8 114 L138.7 114 L139.6 114 L140.4 114 L141.3 114 L142.1 114 L143 114 L143.9 114 L144.7 114 L145.6 114 L146.5 114 L147.3 114 L148.2 114 L149.1 114 L149.9 114 L150.8 114 L151.7 114 L152.5 114 L153.4 114 L154.3 114 L155.1 114 L156 114 L156.9 114 L157.7 114 L158.6 114 L159.5 114 L160.3 114 L161.2 114 L162.1 114 L162.9 114 L163.8 114 L164.7 114 L165.5 114 L166.4 114 L167.3 114 L168.1 114 L169 114 L169.9 114 L170.7 114 L171.6 114 L172.4 114 L173.3 114 L174.2 114 L175 114 L175.9 114 L176.8 114 L177.6 114 L178.5 114 L179.4 114 L180.2 114 L181.1 114 L182 114 L182.8 114 L183.7 114 L184.6 114 L185.4 114 L186.3 114 L187.2 114 L188 114 L188.9 114 L189.8 114 L190.6 114 L191.5 114 L192.4 114 L193.2 114 L194.1 114 L195 114 L195.8 114 L196.7 114 L197.6 114 L198.4 114 L199.3 114 L200.1 114 L201 114 L201.9 114 L202.7 114 L203.6 114 L204.5 114 L205.3 114 L206.2 114 L207.1 114 L207.9 114 L208.8 114 L209.7 114 L210.5 114 L211.4 114 L212.3 114 L213.1 114 L214 114 L214.9 114 L215.7 114 L216.6 114 L217.5 114 L218.3 114 L219.2 114 L220.1 114 L220.9 114 L221.8 114 L222.7 114 L223.5 114 L224.4 114 L225.3 114 L226.1 114 L227 114 L227.9 114 L228.7 114 L229.6 114 L230.4 114 L231.3 114 L232.2 114 L233 114 L233.9 114 L234.8 114 L235.6 114 L236.5 114 L237.4 114 L238.2 114 L239.1 114 L240 114 L240.8 114 L241.7 114 L242.6 114 L243.4 114 L244.3 114 L245.2 114 L246 114 L246.9 114 L247.8 114 L248.6 114 L249.5 114 L250.4 114 L251.2 114 L252.1 114 L253 114 L253.8 114 L254.7 114 L255.6 114 L256.4 114 L257.3 114 L258.1 114 L259 114 L259.9 114 L260.7 114 L261.6 114 L262.5 114 L263.3 114 L264.2 114 L265.1 114 L265.9 114 L266.8 114 L267.7 114 L268.5 114 L269.4 114 L270.3 114 L271.1 114 L272 114 L272.9 114 L273.7 114 L274.6 114 L275.5 114 L276.3 114 L277.2 114 L278.1 114 L278.9 114 L279.8 114 L280.7 114 L281.5 114 L282.4 114 L283.3 114 L284.1 114 L285 114 L285.9 114 L286.7 114 L287.6 114 L288.4 114 L289.3 114 L290.2 114 L291 114 L291.9 114 L292.8 114 L293.6 114 L294.5 114 L295.4 114 L296.2 148 L297.1 148 L298 148 L298.8 148 L299.7 148 L300.6 148 L301.4 148 L302.3 148 L303.2 148 L304 148 L304.9 148 L305.8 148 L306.6 148 L307.5 148 L308.4 148 L309.2 148 L310.1 148 L311 148 L311.8 148 L312.7 148 L313.6 148 L314.4 148 L315.3 148 L316.1 148 L317 148 L317.9 148 L318.7 148 L319.6 148 L320.5 148 L321.3 148 L322.2 148 L323.1 148 L323.9 148 L324.8 148 L325.7 148 L326.5 148 L327.4 148 L328.3 148 L329.1 148 L330 148"/>
+          <text class="d-al" x="334" y="118">1</text><text class="d-al" x="334" y="152">0</text>
+          <path class="d-ln-acc" d="M40 222 L40.9 222 L41.7 222 L42.6 222 L43.5 222 L44.3 222 L45.2 222 L46.1 222 L46.9 222 L47.8 222 L48.7 222 L49.5 222 L50.4 222 L51.3 222 L52.1 222 L53 222 L53.9 222 L54.7 222 L55.6 222 L56.4 222 L57.3 222 L58.2 222 L59 222 L59.9 222 L60.8 222 L61.6 222 L62.5 222 L63.4 222 L64.2 222 L65.1 222 L66 222 L66.8 222 L67.7 222 L68.6 222 L69.4 222 L70.3 222 L71.2 222 L72 222 L72.9 222 L73.8 222 L74.6 205.7 L75.5 216.4 L76.4 211.9 L77.2 209.3 L78.1 214.6 L79 229 L79.8 218.2 L80.7 223.5 L81.6 206.4 L82.4 214.4 L83.3 214.8 L84.1 226 L85 232.8 L85.9 225.8 L86.7 218.7 L87.6 232 L88.5 225.7 L89.3 233.2 L90.2 219.3 L91.1 226.4 L91.9 243.1 L92.8 233.8 L93.7 219.6 L94.5 236.5 L95.4 218.5 L96.3 228.5 L97.1 224.2 L98 233.1 L98.9 210.4 L99.7 223.4 L100.6 214.4 L101.5 225.2 L102.3 213.1 L103.2 225.4 L104.1 205.8 L104.9 207 L105.8 226.7 L106.7 219.9 L107.5 215.2 L108.4 223.9 L109.3 205.6 L110.1 210.1 L111 217.1 L111.9 219.6 L112.7 226.7 L113.6 218.7 L114.4 216.5 L115.3 225.4 L116.2 211.9 L117 221.8 L117.9 221.9 L118.8 237.3 L119.6 231.1 L120.5 221.5 L121.4 232.8 L122.2 225.4 L123.1 217.7 L124 232.2 L124.8 231.2 L125.7 226.8 L126.6 238.2 L127.4 226.7 L128.3 238.2 L129.2 234.3 L130 218.3 L130.9 224.3 L131.8 217.8 L132.6 217.5 L133.5 211.5 L134.4 224.7 L135.2 231 L136.1 213.2 L137 213.6 L137.8 232.3 L138.7 208.2 L139.6 218.8 L140.4 214.8 L141.3 210.4 L142.1 209.6 L143 217.4 L143.9 216.9 L144.7 214.9 L145.6 212 L146.5 222.1 L147.3 216.5 L148.2 232.5 L149.1 229 L149.9 209.4 L150.8 225.3 L151.7 225 L152.5 233.5 L153.4 240.1 L154.3 223 L155.1 226.3 L156 223.3 L156.9 233 L157.7 232.6 L158.6 230.7 L159.5 221.8 L160.3 227.4 L161.2 232.8 L162.1 232.5 L162.9 220.6 L163.8 228.1 L164.7 227.8 L165.5 225.4 L166.4 228.5 L167.3 215.2 L168.1 216.7 L169 221.3 L169.9 214.6 L170.7 213.3 L171.6 211.9 L172.4 215.9 L173.3 210.7 L174.2 218.1 L175 210.4 L175.9 225.6 L176.8 200.6 L177.6 214.4 L178.5 217.2 L179.4 214.9 L180.2 219.2 L181.1 227.9 L182 217.4 L182.8 221.9 L183.7 241 L184.6 229.9 L185.4 223.1 L186.3 219.7 L187.2 219.7 L188 217.8 L188.9 222.8 L189.8 240.5 L190.6 231 L191.5 219.8 L192.4 225 L193.2 224.4 L194.1 223.9 L195 224.2 L195.8 233.8 L196.7 233.7 L197.6 213.6 L198.4 210.7 L199.3 212.3 L200.1 219 L201 202.5 L201.9 210.8 L202.7 225.6 L203.6 220.9 L204.5 215 L205.3 212.9 L206.2 222.6 L207.1 204 L207.9 209.2 L208.8 217.3 L209.7 217 L210.5 218.9 L211.4 223.4 L212.3 220.7 L213.1 234.3 L214 222.1 L214.9 212.6 L215.7 218.9 L216.6 213.5 L217.5 225 L218.3 232.6 L219.2 240.5 L220.1 239.3 L220.9 225.7 L221.8 228.9 L222.7 232.6 L223.5 228.4 L224.4 244 L225.3 220.7 L226.1 227.7 L227 218.9 L227.9 219.1 L228.7 237 L229.6 214.6 L230.4 212.7 L231.3 228.6 L232.2 214.3 L233 223.7 L233.9 216.3 L234.8 218.3 L235.6 225.3 L236.5 217.9 L237.4 216 L238.2 208.6 L239.1 211 L240 225.6 L240.8 222.3 L241.7 216.8 L242.6 225.7 L243.4 220.6 L244.3 210.1 L245.2 220.4 L246 228.3 L246.9 235.2 L247.8 226.5 L248.6 224.7 L249.5 228.5 L250.4 228.3 L251.2 237 L252.1 232.1 L253 233.8 L253.8 220.3 L254.7 230.1 L255.6 230.1 L256.4 239.7 L257.3 221.8 L258.1 208.9 L259 216.1 L259.9 222.8 L260.7 216.9 L261.6 229.2 L262.5 214.5 L263.3 218.9 L264.2 211 L265.1 219.3 L265.9 223.2 L266.8 214.8 L267.7 212.9 L268.5 218.2 L269.4 213.6 L270.3 208.9 L271.1 225.5 L272 212.2 L272.9 217.9 L273.7 224.4 L274.6 217.6 L275.5 217.1 L276.3 230.2 L277.2 223.9 L278.1 221 L278.9 224 L279.8 226.2 L280.7 205.5 L281.5 228.3 L282.4 229.3 L283.3 239.1 L284.1 233.8 L285 237.4 L285.9 222.9 L286.7 233.2 L287.6 236.8 L288.4 228.3 L289.3 219.1 L290.2 217 L291 222.9 L291.9 217.9 L292.8 217.2 L293.6 223.6 L294.5 217.5 L295.4 217.6 L296.2 222 L297.1 222 L298 222 L298.8 222 L299.7 222 L300.6 222 L301.4 222 L302.3 222 L303.2 222 L304 222 L304.9 222 L305.8 222 L306.6 222 L307.5 222 L308.4 222 L309.2 222 L310.1 222 L311 222 L311.8 222 L312.7 222 L313.6 222 L314.4 222 L315.3 222 L316.1 222 L317 222 L317.9 222 L318.7 222 L319.6 222 L320.5 222 L321.3 222 L322.2 222 L323.1 222 L323.9 222 L324.8 222 L325.7 222 L326.5 222 L327.4 222 L328.3 222 L329.1 222 L330 222" style="stroke-width: 1.2"/>
+          <text class="d-h" x="370" y="20">Hann window</text>
+          <line class="d-rule" x1="370" y1="62" x2="660" y2="62"/>
+          <text class="d-al" x="370" y="32">x(k)</text>
+          <line class="d-rule" x1="370" y1="138" x2="660" y2="138"/>
+          <text class="d-al" x="370" y="108">w(k)</text>
+          <line class="d-rule" x1="370" y1="222" x2="660" y2="222"/>
+          <text class="d-al" x="370" y="192">x(k) · w(k)</text>
+          <line x1="404.6" y1="36" x2="404.6" y2="88" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="404.6" y1="112" x2="404.6" y2="164" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="404.6" y1="196" x2="404.6" y2="248" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="625.4" y1="36" x2="625.4" y2="88" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="625.4" y1="112" x2="625.4" y2="164" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <line x1="625.4" y1="196" x2="625.4" y2="248" style="stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3"/>
+          <path class="d-ln" d="M370 62.9 L370.9 57.1 L371.7 55.6 L372.6 53.7 L373.5 55.2 L374.3 53.9 L375.2 45.7 L376.1 50.6 L376.9 59.5 L377.8 40.8 L378.7 54.7 L379.5 56.9 L380.4 53.6 L381.3 58.9 L382.1 66.3 L383 60.3 L383.9 62.6 L384.7 59.2 L385.6 69.2 L386.4 55.4 L387.3 70.9 L388.2 79.1 L389 66.7 L389.9 73.3 L390.8 81.6 L391.6 65.3 L392.5 67.5 L393.4 65.7 L394.2 58.5 L395.1 71.1 L396 67.5 L396.8 63.2 L397.7 72.9 L398.6 60.1 L399.4 65.6 L400.3 58.5 L401.2 60.1 L402 59.8 L402.9 59.8 L403.8 48.1 L404.6 45.7 L405.5 56.4 L406.4 51.9 L407.2 49.3 L408.1 54.6 L409 69 L409.8 58.2 L410.7 63.5 L411.6 46.4 L412.4 54.4 L413.3 54.8 L414.1 66 L415 72.8 L415.9 65.8 L416.7 58.7 L417.6 72 L418.5 65.7 L419.3 73.2 L420.2 59.3 L421.1 66.4 L421.9 83.1 L422.8 73.8 L423.7 59.6 L424.5 76.5 L425.4 58.5 L426.3 68.5 L427.1 64.2 L428 73.1 L428.9 50.4 L429.7 63.4 L430.6 54.4 L431.5 65.2 L432.3 53.1 L433.2 65.4 L434.1 45.8 L434.9 47 L435.8 66.7 L436.7 59.9 L437.5 55.2 L438.4 63.9 L439.3 45.6 L440.1 50.1 L441 57.1 L441.9 59.6 L442.7 66.7 L443.6 58.7 L444.4 56.5 L445.3 65.4 L446.2 51.9 L447 61.8 L447.9 61.9 L448.8 77.3 L449.6 71.1 L450.5 61.5 L451.4 72.8 L452.2 65.4 L453.1 57.7 L454 72.2 L454.8 71.2 L455.7 66.8 L456.6 78.2 L457.4 66.7 L458.3 78.2 L459.2 74.3 L460 58.3 L460.9 64.3 L461.8 57.8 L462.6 57.5 L463.5 51.5 L464.4 64.7 L465.2 71 L466.1 53.2 L467 53.6 L467.8 72.3 L468.7 48.2 L469.6 58.8 L470.4 54.8 L471.3 50.4 L472.1 49.6 L473 57.4 L473.9 56.9 L474.7 54.9 L475.6 52 L476.5 62.1 L477.3 56.5 L478.2 72.5 L479.1 69 L479.9 49.4 L480.8 65.3 L481.7 65 L482.5 73.5 L483.4 80.1 L484.3 63 L485.1 66.3 L486 63.3 L486.9 73 L487.7 72.6 L488.6 70.7 L489.5 61.8 L490.3 67.4 L491.2 72.8 L492.1 72.5 L492.9 60.6 L493.8 68.1 L494.7 67.8 L495.5 65.4 L496.4 68.5 L497.3 55.2 L498.1 56.7 L499 61.3 L499.9 54.6 L500.7 53.3 L501.6 51.9 L502.4 55.9 L503.3 50.7 L504.2 58.1 L505 50.4 L505.9 65.6 L506.8 40.6 L507.6 54.4 L508.5 57.2 L509.4 54.9 L510.2 59.2 L511.1 67.9 L512 57.4 L512.8 61.9 L513.7 81 L514.6 69.9 L515.4 63.1 L516.3 59.7 L517.2 59.7 L518 57.8 L518.9 62.8 L519.8 80.5 L520.6 71 L521.5 59.8 L522.4 65 L523.2 64.4 L524.1 63.9 L525 64.2 L525.8 73.8 L526.7 73.7 L527.6 53.6 L528.4 50.7 L529.3 52.3 L530.1 59 L531 42.5 L531.9 50.8 L532.7 65.6 L533.6 60.9 L534.5 55 L535.3 52.9 L536.2 62.6 L537.1 44 L537.9 49.2 L538.8 57.3 L539.7 57 L540.5 58.9 L541.4 63.4 L542.3 60.7 L543.1 74.3 L544 62.1 L544.9 52.6 L545.7 58.9 L546.6 53.5 L547.5 65 L548.3 72.6 L549.2 80.5 L550.1 79.3 L550.9 65.7 L551.8 68.9 L552.7 72.6 L553.5 68.4 L554.4 84 L555.3 60.7 L556.1 67.7 L557 58.9 L557.9 59.1 L558.7 77 L559.6 54.6 L560.4 52.7 L561.3 68.6 L562.2 54.3 L563 63.7 L563.9 56.3 L564.8 58.3 L565.6 65.3 L566.5 57.9 L567.4 56 L568.2 48.6 L569.1 51 L570 65.6 L570.8 62.3 L571.7 56.8 L572.6 65.7 L573.4 60.6 L574.3 50.1 L575.2 60.4 L576 68.3 L576.9 75.2 L577.8 66.5 L578.6 64.7 L579.5 68.5 L580.4 68.3 L581.2 77 L582.1 72.1 L583 73.8 L583.8 60.3 L584.7 70.1 L585.6 70.1 L586.4 79.7 L587.3 61.8 L588.1 48.9 L589 56.1 L589.9 62.8 L590.7 56.9 L591.6 69.2 L592.5 54.5 L593.3 58.9 L594.2 51 L595.1 59.3 L595.9 63.2 L596.8 54.8 L597.7 52.9 L598.5 58.2 L599.4 53.6 L600.3 48.9 L601.1 65.5 L602 52.2 L602.9 57.9 L603.7 64.4 L604.6 57.6 L605.5 57.1 L606.3 70.2 L607.2 63.9 L608.1 61 L608.9 64 L609.8 66.2 L610.7 45.5 L611.5 68.3 L612.4 69.3 L613.3 79.1 L614.1 73.8 L615 77.4 L615.9 62.9 L616.7 73.2 L617.6 76.8 L618.4 68.3 L619.3 59.1 L620.2 57 L621 62.9 L621.9 57.9 L622.8 57.2 L623.6 63.6 L624.5 57.5 L625.4 57.6 L626.2 52.2 L627.1 53.8 L628 56.7 L628.8 52.9 L629.7 63.9 L630.6 48.5 L631.4 58.1 L632.3 51.8 L633.2 58.5 L634 58.3 L634.9 62.2 L635.8 64.3 L636.6 54.4 L637.5 56.8 L638.4 67.3 L639.2 65.2 L640.1 63.5 L641 58.3 L641.8 64.1 L642.7 56.6 L643.6 72.2 L644.4 73.6 L645.3 70.5 L646.1 79.8 L647 53.2 L647.9 70.6 L648.7 60.9 L649.6 78.4 L650.5 67.2 L651.3 65.4 L652.2 66.5 L653.1 69.6 L653.9 72 L654.8 63.9 L655.7 65 L656.5 58 L657.4 58.6 L658.3 65.1 L659.1 56.4 L660 49.9" style="stroke-width: 1"/>
+          <path class="d-ln-acc" d="M370 148 L370.9 148 L371.7 148 L372.6 148 L373.5 148 L374.3 148 L375.2 148 L376.1 148 L376.9 148 L377.8 148 L378.7 148 L379.5 148 L380.4 148 L381.3 148 L382.1 148 L383 148 L383.9 148 L384.7 148 L385.6 148 L386.4 148 L387.3 148 L388.2 148 L389 148 L389.9 148 L390.8 148 L391.6 148 L392.5 148 L393.4 148 L394.2 148 L395.1 148 L396 148 L396.8 148 L397.7 148 L398.6 148 L399.4 148 L400.3 148 L401.2 148 L402 148 L402.9 148 L403.8 148 L404.6 148 L405.5 148 L406.4 148 L407.2 148 L408.1 147.9 L409 147.9 L409.8 147.8 L410.7 147.7 L411.6 147.7 L412.4 147.6 L413.3 147.5 L414.1 147.4 L415 147.3 L415.9 147.1 L416.7 147 L417.6 146.9 L418.5 146.7 L419.3 146.5 L420.2 146.4 L421.1 146.2 L421.9 146 L422.8 145.8 L423.7 145.6 L424.5 145.3 L425.4 145.1 L426.3 144.9 L427.1 144.6 L428 144.4 L428.9 144.1 L429.7 143.8 L430.6 143.6 L431.5 143.3 L432.3 143 L433.2 142.7 L434.1 142.4 L434.9 142.1 L435.8 141.7 L436.7 141.4 L437.5 141.1 L438.4 140.7 L439.3 140.4 L440.1 140 L441 139.7 L441.9 139.3 L442.7 139 L443.6 138.6 L444.4 138.2 L445.3 137.8 L446.2 137.4 L447 137 L447.9 136.7 L448.8 136.3 L449.6 135.9 L450.5 135.5 L451.4 135 L452.2 134.6 L453.1 134.2 L454 133.8 L454.8 133.4 L455.7 133 L456.6 132.6 L457.4 132.2 L458.3 131.7 L459.2 131.3 L460 130.9 L460.9 130.5 L461.8 130.1 L462.6 129.6 L463.5 129.2 L464.4 128.8 L465.2 128.4 L466.1 128 L467 127.6 L467.8 127.2 L468.7 126.8 L469.6 126.3 L470.4 125.9 L471.3 125.5 L472.1 125.2 L473 124.8 L473.9 124.4 L474.7 124 L475.6 123.6 L476.5 123.2 L477.3 122.9 L478.2 122.5 L479.1 122.1 L479.9 121.8 L480.8 121.4 L481.7 121.1 L482.5 120.8 L483.4 120.4 L484.3 120.1 L485.1 119.8 L486 119.5 L486.9 119.2 L487.7 118.9 L488.6 118.6 L489.5 118.3 L490.3 118 L491.2 117.8 L492.1 117.5 L492.9 117.2 L493.8 117 L494.7 116.8 L495.5 116.5 L496.4 116.3 L497.3 116.1 L498.1 115.9 L499 115.7 L499.9 115.6 L500.7 115.4 L501.6 115.2 L502.4 115.1 L503.3 114.9 L504.2 114.8 L505 114.7 L505.9 114.6 L506.8 114.5 L507.6 114.4 L508.5 114.3 L509.4 114.2 L510.2 114.2 L511.1 114.1 L512 114.1 L512.8 114 L513.7 114 L514.6 114 L515.4 114 L516.3 114 L517.2 114 L518 114.1 L518.9 114.1 L519.8 114.2 L520.6 114.2 L521.5 114.3 L522.4 114.4 L523.2 114.5 L524.1 114.6 L525 114.7 L525.8 114.8 L526.7 114.9 L527.6 115.1 L528.4 115.2 L529.3 115.4 L530.1 115.6 L531 115.7 L531.9 115.9 L532.7 116.1 L533.6 116.3 L534.5 116.5 L535.3 116.8 L536.2 117 L537.1 117.2 L537.9 117.5 L538.8 117.8 L539.7 118 L540.5 118.3 L541.4 118.6 L542.3 118.9 L543.1 119.2 L544 119.5 L544.9 119.8 L545.7 120.1 L546.6 120.4 L547.5 120.8 L548.3 121.1 L549.2 121.4 L550.1 121.8 L550.9 122.1 L551.8 122.5 L552.7 122.9 L553.5 123.2 L554.4 123.6 L555.3 124 L556.1 124.4 L557 124.8 L557.9 125.2 L558.7 125.5 L559.6 125.9 L560.4 126.3 L561.3 126.8 L562.2 127.2 L563 127.6 L563.9 128 L564.8 128.4 L565.6 128.8 L566.5 129.2 L567.4 129.6 L568.2 130.1 L569.1 130.5 L570 130.9 L570.8 131.3 L571.7 131.7 L572.6 132.2 L573.4 132.6 L574.3 133 L575.2 133.4 L576 133.8 L576.9 134.2 L577.8 134.6 L578.6 135 L579.5 135.5 L580.4 135.9 L581.2 136.3 L582.1 136.7 L583 137 L583.8 137.4 L584.7 137.8 L585.6 138.2 L586.4 138.6 L587.3 139 L588.1 139.3 L589 139.7 L589.9 140 L590.7 140.4 L591.6 140.7 L592.5 141.1 L593.3 141.4 L594.2 141.7 L595.1 142.1 L595.9 142.4 L596.8 142.7 L597.7 143 L598.5 143.3 L599.4 143.6 L600.3 143.8 L601.1 144.1 L602 144.4 L602.9 144.6 L603.7 144.9 L604.6 145.1 L605.5 145.3 L606.3 145.6 L607.2 145.8 L608.1 146 L608.9 146.2 L609.8 146.4 L610.7 146.5 L611.5 146.7 L612.4 146.9 L613.3 147 L614.1 147.1 L615 147.3 L615.9 147.4 L616.7 147.5 L617.6 147.6 L618.4 147.7 L619.3 147.7 L620.2 147.8 L621 147.9 L621.9 147.9 L622.8 148 L623.6 148 L624.5 148 L625.4 148 L626.2 148 L627.1 148 L628 148 L628.8 148 L629.7 148 L630.6 148 L631.4 148 L632.3 148 L633.2 148 L634 148 L634.9 148 L635.8 148 L636.6 148 L637.5 148 L638.4 148 L639.2 148 L640.1 148 L641 148 L641.8 148 L642.7 148 L643.6 148 L644.4 148 L645.3 148 L646.1 148 L647 148 L647.9 148 L648.7 148 L649.6 148 L650.5 148 L651.3 148 L652.2 148 L653.1 148 L653.9 148 L654.8 148 L655.7 148 L656.5 148 L657.4 148 L658.3 148 L659.1 148 L660 148"/>
+          <text class="d-al" x="664" y="118">1</text><text class="d-al" x="664" y="152">0</text>
+          <path class="d-ln-acc" d="M370 222 L370.9 222 L371.7 222 L372.6 222 L373.5 222 L374.3 222 L375.2 222 L376.1 222 L376.9 222 L377.8 222 L378.7 222 L379.5 222 L380.4 222 L381.3 222 L382.1 222 L383 222 L383.9 222 L384.7 222 L385.6 222 L386.4 222 L387.3 222 L388.2 222 L389 222 L389.9 222 L390.8 222 L391.6 222 L392.5 222 L393.4 222 L394.2 222 L395.1 222 L396 222 L396.8 222 L397.7 222 L398.6 222 L399.4 222 L400.3 222 L401.2 222 L402 222 L402.9 222 L403.8 222 L404.6 222 L405.5 222 L406.4 222 L407.2 222 L408.1 222 L409 222 L409.8 222 L410.7 222 L411.6 221.8 L412.4 221.9 L413.3 221.9 L414.1 222.1 L415 222.2 L415.9 222.1 L416.7 221.9 L417.6 222.3 L418.5 222.1 L419.3 222.5 L420.2 221.9 L421.1 222.2 L421.9 223.3 L422.8 222.8 L423.7 221.8 L424.5 223.1 L425.4 221.7 L426.3 222.6 L427.1 222.2 L428 223.2 L428.9 220.7 L429.7 222.2 L430.6 221 L431.5 222.4 L432.3 220.7 L433.2 222.5 L434.1 219.3 L434.9 219.4 L435.8 222.9 L436.7 221.6 L437.5 220.6 L438.4 222.4 L439.3 218.3 L440.1 219.2 L441 220.8 L441.9 221.4 L442.7 223.3 L443.6 221.1 L444.4 220.4 L445.3 223 L446.2 218.9 L447 221.9 L447.9 222 L448.8 227.3 L449.6 225.3 L450.5 221.8 L451.4 226.1 L452.2 223.3 L453.1 220.3 L454 226.3 L454.8 225.9 L455.7 224.1 L456.6 229.3 L457.4 224.2 L458.3 229.8 L459.2 228 L460 220.2 L460.9 223.2 L461.8 219.8 L462.6 219.6 L463.5 216.2 L464.4 223.5 L465.2 227.2 L466.1 216.8 L467 216.9 L467.8 228.3 L468.7 213.4 L469.6 220 L470.4 217.3 L471.3 214.3 L472.1 213.7 L473 218.8 L473.9 218.5 L474.7 217 L475.6 214.8 L476.5 222.1 L477.3 217.9 L478.2 229.9 L479.1 227.3 L479.9 212.3 L480.8 224.6 L481.7 224.4 L482.5 231.2 L483.4 236.7 L484.3 222.8 L485.1 225.6 L486 223.1 L486.9 231.3 L487.7 231 L488.6 229.5 L489.5 221.9 L490.3 226.8 L491.2 231.6 L492.1 231.5 L492.9 220.7 L493.8 227.5 L494.7 227.4 L495.5 225.1 L496.4 228 L497.3 215.6 L498.1 217 L499 221.3 L499.9 214.9 L500.7 213.6 L501.6 212.3 L502.4 216.1 L503.3 211 L504.2 218.1 L505 210.6 L505.9 225.6 L506.8 200.9 L507.6 214.5 L508.5 217.3 L509.4 214.9 L510.2 219.2 L511.1 227.9 L512 217.5 L512.8 221.9 L513.7 240.9 L514.6 229.9 L515.4 223.1 L516.3 219.7 L517.2 219.7 L518 217.8 L518.9 222.8 L519.8 240.5 L520.6 230.9 L521.5 219.8 L522.4 224.9 L523.2 224.4 L524.1 223.8 L525 224.1 L525.8 233.5 L526.7 233.3 L527.6 213.9 L528.4 211.1 L529.3 212.7 L530.1 219.1 L531 203.5 L531.9 211.5 L532.7 225.4 L533.6 220.9 L534.5 215.5 L535.3 213.7 L536.2 222.5 L537.1 205.7 L537.9 210.5 L538.8 217.8 L539.7 217.6 L540.5 219.3 L541.4 223.2 L542.3 220.9 L543.1 232.5 L544 222.1 L544.9 214.2 L545.7 219.5 L546.6 215.1 L547.5 224.4 L548.3 230.4 L549.2 236.5 L550.1 235.4 L550.9 224.8 L551.8 227.2 L552.7 229.8 L553.5 226.6 L554.4 237.8 L555.3 221.1 L556.1 226 L557 219.8 L557.9 220.1 L558.7 231.9 L559.6 217.2 L560.4 216 L561.3 226.2 L562.2 217.3 L563 223 L563.9 218.6 L564.8 219.8 L565.6 223.8 L566.5 219.8 L567.4 218.8 L568.2 214.9 L569.1 216.3 L570 223.8 L570.8 222.1 L571.7 219.5 L572.6 223.7 L573.4 221.3 L574.3 216.7 L575.2 221.3 L576 224.6 L576.9 227.4 L577.8 223.8 L578.6 223 L579.5 224.4 L580.4 224.2 L581.2 227.2 L582.1 225.4 L583 225.8 L583.8 221.5 L584.7 224.4 L585.6 224.3 L586.4 226.9 L587.3 221.9 L588.1 218.7 L589 220.6 L589.9 222.2 L590.7 220.9 L591.6 223.5 L592.5 220.5 L593.3 221.4 L594.2 220 L595.1 221.5 L595.9 222.2 L596.8 220.9 L597.7 220.7 L598.5 221.5 L599.4 220.9 L600.3 220.4 L601.1 222.4 L602 221 L602.9 221.6 L603.7 222.2 L604.6 221.6 L605.5 221.6 L606.3 222.6 L607.2 222.1 L608.1 221.9 L608.9 222.1 L609.8 222.2 L610.7 221.3 L611.5 222.2 L612.4 222.2 L613.3 222.5 L614.1 222.3 L615 222.3 L615.9 222 L616.7 222.2 L617.6 222.2 L618.4 222.1 L619.3 222 L620.2 222 L621 222 L621.9 222 L622.8 222 L623.6 222 L624.5 222 L625.4 222 L626.2 222 L627.1 222 L628 222 L628.8 222 L629.7 222 L630.6 222 L631.4 222 L632.3 222 L633.2 222 L634 222 L634.9 222 L635.8 222 L636.6 222 L637.5 222 L638.4 222 L639.2 222 L640.1 222 L641 222 L641.8 222 L642.7 222 L643.6 222 L644.4 222 L645.3 222 L646.1 222 L647 222 L647.9 222 L648.7 222 L649.6 222 L650.5 222 L651.3 222 L652.2 222 L653.1 222 L653.9 222 L654.8 222 L655.7 222 L656.5 222 L657.4 222 L658.3 222 L659.1 222 L660 222" style="stroke-width: 1.2"/>
+          <circle cx="74.6" cy="222" r="9" style="fill: none; stroke: var(--ink); stroke-width: 1.4"/>
+          <circle cx="295.4" cy="222" r="9" style="fill: none; stroke: var(--ink); stroke-width: 1.4"/>
+          <text class="d-s" x="40" y="268">abrupt jumps at both edges (discontinuities)</text>
+          <text class="d-s" x="370" y="268">squashed to zero at both edges: no jumps</text>
+          <text class="d-al" x="74.6" y="288" text-anchor="middle">k = 0</text>
+          <text class="d-al" x="295.4" y="288" text-anchor="middle">K − 1</text>
+          <text class="d-al" x="404.6" y="288" text-anchor="middle">k = 0</text>
+          <text class="d-al" x="625.4" y="288" text-anchor="middle">K − 1</text>
+          </svg>
+        </div>
+        <figcaption><b>Rectangular versus Hann window on the same frame</b> (synthetic, \(K = 256\), shown with a few samples either side). The windowed frame is zero outside the frame. With the rectangular window it jumps from 0 to the signal's value at both edges. With the Hann window it fades smoothly to 0.</figcaption>
+      </figure>
+    </section>
+
+    <section id="spectrogram">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1875s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 31:15</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1936s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 32:16 reading it</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=2004s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 33:24 time–frequency</a>
+        </div>
+        <h2>From the STFT to the spectrogram</h2>
+      </div>
+      <p>The spectrogram is how we visualize sound. The STFT gives a matrix of complex Fourier coefficients, which cannot be drawn directly. So take the squared magnitude of each entry:</p>
+      <div class="result">
+        <span class="lbl">Spectrogram</span>
+        \[ Y(m,k) = \lvert S(m,k) \rvert^2 \]
+        <p>\(Y\) has the same shape as the STFT, but its entries are real numbers instead of complex ones. Drawn as a heat map, it is the <dfn>spectrogram</dfn>.</p>
+      </div>
+      <p>How to read one:</p>
+      <ul>
+        <li><b>x-axis: time</b>, in discrete steps. Each step is a frame (a temporal bin), which is why you can see small discontinuities along it.</li>
+        <li><b>y-axis: frequency</b>, one row per frequency bin.</li>
+        <li><b>Colour</b>: how much of that frequency there is in that frame. Following a row across shows how a frequency component evolves over time.</li>
+      </ul>
+      <p>This is what we were after from the start. We keep the frequency information of the magnitude spectrum, and we add the time information that the waveform gives in the time domain. That is why a spectrogram is called a <dfn>time–frequency representation</dfn>, and why spectrograms are used so often as the features fed to AI audio algorithms.</p>
+
+      <figure id="spec-fig">
+        <div class="controls">
+          <label for="spec-k">Frame size \(K\)</label>
+          <input type="range" id="spec-k" min="0" max="4" step="1" value="2">
+          <output id="spec-k-out" for="spec-k">256 samples</output>
+          <span style="flex-basis: 100%; height: 0" aria-hidden="true"></span>
+          <label for="spec-h">Hop size \(H\)</label>
+          <input type="range" id="spec-h" min="1" max="3" step="1" value="2">
+          <output id="spec-h-out" for="spec-h">K/4 = 64</output>
+          <span style="flex-basis: 100%; height: 0" aria-hidden="true"></span>
+          <label class="check"><input type="checkbox" id="spec-hann" checked> Hann window</label>
+          <label class="check"><input type="checkbox" id="spec-db" checked> Decibels</label>
+          <label class="check"><input type="checkbox" id="spec-log"> Log frequency axis</label>
+          <button class="btn" id="spec-play" type="button">Play the signal</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Shape (bins, frames)</span><span class="v mine" id="spec-shape">–</span></div>
+          <div><span class="k">Bin spacing sr/K</span><span class="v" id="spec-df">–</span></div>
+          <div><span class="k">Frame length K/sr</span><span class="v" id="spec-dt">–</span></div>
+          <div><span class="k">Hop H/sr</span><span class="v" id="spec-hop">–</span></div>
+        </div>
+        <div class="status" id="spec-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="spec-svg" viewBox="0 0 640 322" role="img" aria-label="Spectrogram of the synthetic signal: time across, frequency up, darker cells for more energy. Four notes with harmonics appear as short horizontal lines stepping upwards, three clicks as vertical stripes, and two steady tones near 2700 and 2800 hertz as long horizontal lines."></svg></div>
+        <figcaption><b>Spectrogram explorer (synthetic signal, sr = 8000 Hz).</b> The same 1.6 s signal as above: four rising notes with harmonics, three clicks, and two steady tones 100 Hz apart. A stronger colour means more energy. In decibel mode the colour runs over the top 80 dB, like librosa's default. Short frames keep the clicks sharp but merge the two tones; long frames separate the tones but smear the clicks. Each column is drawn at the time of its frame's centre, so long frames leave empty margins at the ends. Play only starts on a click.</figcaption>
+      </figure>
+      <p>The next video does this in Python with librosa, looks at different flavours of spectrogram, and compares audio from different musical genres.</p>
+    </section>
+
+    <!-- ============ V16 ============ -->
+    <section id="setup">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=33s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 0:33</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=100s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 1:40 listening</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=241s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 4:01 librosa.load</a>
+        </div>
+        <h2>Imports and the four audio files</h2>
+      </div>
+      <p>V16 runs through a prepared Jupyter notebook. The imports: <code>os</code> to build file paths, librosa and <code>librosa.display</code> for the analysis and for drawing spectrograms, NumPy, Matplotlib for plotting, and <code>IPython.display</code> to play audio inside the notebook.</p>
+      <div class="code-cap">Notebook · Imports</div>
+<pre class="codeblock"><code><span class="kw">import</span> os
+<span class="kw">import</span> librosa
+<span class="kw">import</span> librosa.display          <span class="cm"># named in the video; not in the repository notebook</span>
+<span class="kw">import</span> IPython.display <span class="kw">as</span> ipd
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt</code></pre>
+      <p class="note">The repository notebook's first cell has only <code>import librosa</code>. Follow the video and add <code>import librosa.display</code>: <code>specshow</code> below lives in that submodule, and some librosa versions do not load it with <code>import librosa</code> alone.</p>
+      <p>There are four audio files: a scale, and 30-second snippets from three genres. Debussy stands for classical music, the Red Hot Chili Peppers for rock and Duke Ellington for jazz.</p>
+      <div class="code-cap">Notebook · Loading audio files</div>
+<pre class="codeblock"><code>BASE_FOLDER = "../audio_resources/"
+scale_file = os.path.join(BASE_FOLDER, "scale.wav")
+debussy_file = os.path.join(BASE_FOLDER, "debussy.wav")
+redhot_file = os.path.join(BASE_FOLDER, "redhot.wav")
+duke_file = os.path.join(BASE_FOLDER, "duke.wav")
+
+ipd.Audio(scale_file)     <span class="cm"># an audio player in the notebook; one cell like this per file</span></code></pre>
+      <p>Passing a file to <code>ipd.Audio</code> lets you listen to it directly in Jupyter. The scale is played on a piano and repeated. The Debussy piece, used in an earlier video of the series (<a href="asp-03.html">Part 3</a>), is a smooth, string-driven orchestral piece with a big crescendo. The rock song and the smooth jazz piece follow.</p>
+      <p>Then each file is loaded with <code>librosa.load</code>, which returns the signal as a NumPy array and the sample rate, 22,050 Hz by default. The other three calls discard the sample rate with <code>_</code>, since librosa loads every file at that same default rate.</p>
+      <div class="code-cap">Notebook · Loading with librosa</div>
+<pre class="codeblock"><code><span class="cm"># load audio files with librosa</span>
+scale, sr = librosa.load(scale_file)
+debussy, _ = librosa.load(debussy_file)
+redhot, _ = librosa.load(redhot_file)
+duke, _ = librosa.load(duke_file)</code></pre>
+    </section>
+
+    <section id="librosa-stft">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=276s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 4:36</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=383s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 6:23 the shape</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=451s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 7:31 complex entries</a>
+        </div>
+        <h2>Extracting the short-time Fourier transform</h2>
+      </div>
+      <p>Two parameters first: a frame size of 2048 samples (he first says hertz, then corrects himself) and a hop size of 512 samples, both typical values. <code>librosa.stft</code> takes the signal, the frame size as <code>n_fft</code> and the hop size as <code>hop_length</code>. He starts with the scale, because its spectrogram is easier to read than the music.</p>
+      <div class="code-cap">Notebook · Extracting the STFT</div>
+<pre class="codeblock"><code>FRAME_SIZE = 2048
+HOP_SIZE = 512
+
+S_scale = librosa.stft(scale, n_fft=FRAME_SIZE, hop_length=HOP_SIZE)
+
+S_scale.shape
+<span class="cm"># (1025, 342)</span>
+
+type(S_scale[0][0])
+<span class="cm"># numpy.complex64</span></code></pre>
+      <p>The result is two-dimensional, as V15 predicted. The first dimension is frequency: \(2048/2 + 1 = 1025\) bins, which checks out. The second is the number of frames (temporal bins), here 342. The frame-count formula is in V15 (<a href="#outputs">above</a>).</p>
+      <p>Each entry, here the one at row 0, column 0, is a complex number. That is expected: the STFT outputs one complex Fourier coefficient for each frequency bin and frame.</p>
+      <p class="callout">Not in the video: V15's formula would give fewer than 342 frames. By default <code>librosa.stft</code> pads the signal with \(K/2\) samples at each end (<code>center=True</code>) so that frame \(m\) is centred on sample \(mH\). The count then becomes \(1 + \lfloor \text{samples}/H \rfloor\). So 342 frames means the scale file has between 174,592 and 175,103 samples, about 7.9 s. Pass <code>center=False</code> to get V15's \((\text{samples} - K)/H + 1\).</p>
+    </section>
+
+    <section id="power-spec">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=482s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 8:02</a>
+        <h2>Calculating the spectrogram</h2>
+      </div>
+      <p>To move from the STFT to the spectrogram, take the squared magnitude: <code>np.abs</code> of the STFT, squared.</p>
+      <div class="code-cap">Notebook · Calculating the spectrogram</div>
+<pre class="codeblock"><code>Y_scale = np.abs(S_scale) ** 2
+
+Y_scale.shape
+<span class="cm"># (1025, 342)</span>
+
+type(Y_scale[0][0])
+<span class="cm"># numpy.float32</span></code></pre>
+      <p>The shape is unchanged, 1025 bins by 342 frames, because we only replaced each entry by its squared magnitude. What changed is the type of the entries: complex numbers became real numbers (floats). This is the spectrogram, and it can be drawn as a heat map.</p>
+    </section>
+
+    <section id="plot">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=581s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 9:41</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=678s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 11:18 first plot</a>
+        </div>
+        <h2>Visualizing the spectrogram</h2>
+      </div>
+      <p>A small helper does the plotting. It takes the spectrogram <code>Y</code>, the sample rate, the hop length and the type of y-axis, which defaults to <code>"linear"</code>. It creates a large Matplotlib figure and calls <code>librosa.display.specshow</code>, which can draw any spectrogram-like data, with time on the x-axis. Then it adds a colour bar, a legend that maps colours to intensity.</p>
+      <div class="code-cap">Notebook · Visualizing the spectrogram</div>
+<pre class="codeblock"><code><span class="kw">def</span> plot_spectrogram(Y, sr, hop_length, y_axis="linear"):
+    plt.figure(figsize=(25, 10))
+    librosa.display.specshow(Y,
+                             sr=sr,
+                             hop_length=hop_length,
+                             x_axis="time",
+                             y_axis=y_axis)
+    plt.colorbar(format="%+2.f")      <span class="cm"># tick labels with a sign, no decimals</span>
+
+plot_spectrogram(Y_scale, sr, HOP_SIZE)</code></pre>
+      <p class="note">Not in the video: <code>specshow</code> needs <code>sr</code> and <code>hop_length</code> to label the axes in real units. Frame \(m\) sits at \(mH/\text{sr}\) seconds, and the 1025 rows run from 0 Hz to sr/2.</p>
+      <p>The first spectrogram does not look great. The brighter the colour, the more energy in that bin. There is a little activity at the bottom, rising step by step and repeated: probably the fundamental frequencies of the scale, which is played twice. Everything else is black, meaning very little energy.</p>
+      <p>The reason is how we perceive sound. This plot maps energy linearly, but we perceive amplitude and energy logarithmically. To get closer to perception, the intensities need a logarithmic transformation.</p>
+      <p class="callout">Not in the video: <code>specshow</code> chooses its colour map from the data. For non-negative data, like this power spectrogram, it uses a black-to-yellow map. For data with both signs, like decibel values relative to 1, it uses a blue-to-red diverging map. That is why he reads the later plots as redder where there is more energy.</p>
+    </section>
+
+    <section id="log-amplitude">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=742s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 12:22</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=837s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 13:57 the result</a>
+        </div>
+        <h2>Log-amplitude spectrogram</h2>
+      </div>
+      <p>librosa's <code>power_to_db</code> moves the intensities from a linear (power) representation to decibels. Decibels, introduced with intensity and loudness in V3 (<a href="asp-01.html">Part 1</a>), apply a logarithm under the hood. The result is a <dfn>log-amplitude spectrogram</dfn>, plotted with the same helper.</p>
+      <div class="code-cap">Notebook · Log-amplitude spectrogram</div>
+<pre class="codeblock"><code>Y_log_scale = librosa.power_to_db(Y_scale)
+plot_spectrogram(Y_log_scale, sr, HOP_SIZE)</code></pre>
+      <p class="note">Not in the video: with its defaults, <code>power_to_db</code> computes \(10\log_{10}(Y/\text{ref})\) with \(\text{ref} = 1\), and clips everything more than 80 dB below the maximum (<code>top_db=80</code>).</p>
+      <p>This is far better. Bursts of energy now show at the bottom: steady notes that move up step by step, the fundamental frequencies of the scale. The bursts at higher frequencies are the harmonics of each fundamental. The pattern appears twice because the scale is performed twice (he bets the same recording was simply copied).</p>
+    </section>
+
+    <section id="log-frequency">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=902s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 15:02</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=966s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 16:06 y_axis="log"</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=997s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 16:37 reading the scale</a>
+        </div>
+        <h2>Log-frequency spectrogram</h2>
+      </div>
+      <p>One thing still looks odd: on the frequency axis everything is squashed at the bottom. The axis is linear, but we perceive frequency logarithmically, as an early video in the series explained (<a href="asp-01.html">Part 1</a>). So apply a logarithmic transformation to frequency as well as amplitude.</p>
+      <p>With the helper this is one keyword: <code>y_axis="log"</code>. It is passed straight on to <code>specshow</code>, whose default here was <code>"linear"</code>.</p>
+      <div class="code-cap">Notebook · Log-frequency spectrogram</div>
+<pre class="codeblock"><code>plot_spectrogram(Y_log_scale, sr, HOP_SIZE, y_axis="log")</code></pre>
+      <p>Now the notes are spread out and the scale is easy to read. It starts at middle C (C4), the central C on the keyboard, then climbs D, E, F, G, A, B and back to C one octave above (C5). Each note is held for a slightly different time. This is a log-frequency, log-amplitude spectrogram.</p>
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 236" role="img" aria-label="Two frequency axes from about 30 hertz to 11,025 hertz. On the linear axis the eight notes of the C major scale from C4 to C5 and their harmonics crowd into the leftmost fifth. On the log axis every octave gets the same width, so the eight notes spread out evenly and the harmonics form a repeating pattern.">
+          <text class="d-h" x="40" y="22">Linear frequency axis (y_axis="linear")</text>
+          <line class="d-ln" x1="40" y1="74" x2="640" y2="74"/>
+          <line class="d-ln" x1="40" y1="74" x2="40" y2="79"/>
+          <text class="d-al" x="40" y="92" text-anchor="middle">0</text>
+          <line class="d-ln" x1="148.8" y1="74" x2="148.8" y2="79"/>
+          <text class="d-al" x="148.8" y="92" text-anchor="middle">2k</text>
+          <line class="d-ln" x1="257.7" y1="74" x2="257.7" y2="79"/>
+          <text class="d-al" x="257.7" y="92" text-anchor="middle">4k</text>
+          <line class="d-ln" x1="366.5" y1="74" x2="366.5" y2="79"/>
+          <text class="d-al" x="366.5" y="92" text-anchor="middle">6k</text>
+          <line class="d-ln" x1="475.4" y1="74" x2="475.4" y2="79"/>
+          <text class="d-al" x="475.4" y="92" text-anchor="middle">8k</text>
+          <line class="d-ln" x1="584.2" y1="74" x2="584.2" y2="79"/>
+          <text class="d-al" x="584.2" y="92" text-anchor="middle">10k</text>
+          <text class="d-al" x="640" y="106" text-anchor="end">Hz (to sr/2 = 11,025)</text>
+          <line x1="68.5" y1="70" x2="68.5" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="82.7" y1="70" x2="82.7" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="97" y1="70" x2="97" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="54.2" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <line x1="72" y1="70" x2="72" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="87.9" y1="70" x2="87.9" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="103.9" y1="70" x2="103.9" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="56" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <line x1="75.9" y1="70" x2="75.9" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="93.8" y1="70" x2="93.8" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="111.8" y1="70" x2="111.8" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="57.9" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <line x1="78" y1="70" x2="78" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="97" y1="70" x2="97" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="116" y1="70" x2="116" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="59" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <line x1="82.7" y1="70" x2="82.7" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="104" y1="70" x2="104" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="125.3" y1="70" x2="125.3" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="61.3" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <line x1="87.9" y1="70" x2="87.9" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="111.8" y1="70" x2="111.8" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="135.8" y1="70" x2="135.8" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="63.9" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <line x1="93.8" y1="70" x2="93.8" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="120.6" y1="70" x2="120.6" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="147.5" y1="70" x2="147.5" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="66.9" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <line x1="97" y1="70" x2="97" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="125.4" y1="70" x2="125.4" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="153.9" y1="70" x2="153.9" y2="60" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="68.5" cy="65" r="3.2" style="fill: var(--accent)"/>
+          <text class="d-s" x="164.3" y="50">C4 … C5 and their harmonics: all in the left fifth</text>
+          <text class="d-h" x="40" y="124">Log frequency axis (y_axis="log")</text>
+          <line class="d-ln" x1="40" y1="176" x2="640" y2="176"/>
+          <line class="d-ln" x1="110.9" y1="176" x2="110.9" y2="181"/>
+          <text class="d-al" x="110.9" y="194" text-anchor="middle">62.5</text>
+          <line class="d-ln" x1="181.8" y1="176" x2="181.8" y2="181"/>
+          <text class="d-al" x="181.8" y="194" text-anchor="middle">125</text>
+          <line class="d-ln" x1="252.7" y1="176" x2="252.7" y2="181"/>
+          <text class="d-al" x="252.7" y="194" text-anchor="middle">250</text>
+          <line class="d-ln" x1="323.6" y1="176" x2="323.6" y2="181"/>
+          <text class="d-al" x="323.6" y="194" text-anchor="middle">500</text>
+          <line class="d-ln" x1="394.5" y1="176" x2="394.5" y2="181"/>
+          <text class="d-al" x="394.5" y="194" text-anchor="middle">1k</text>
+          <line class="d-ln" x1="465.4" y1="176" x2="465.4" y2="181"/>
+          <text class="d-al" x="465.4" y="194" text-anchor="middle">2k</text>
+          <line class="d-ln" x1="536.3" y1="176" x2="536.3" y2="181"/>
+          <text class="d-al" x="536.3" y="194" text-anchor="middle">4k</text>
+          <line class="d-ln" x1="607.2" y1="176" x2="607.2" y2="181"/>
+          <text class="d-al" x="607.2" y="194" text-anchor="middle">8k</text>
+          <text class="d-al" x="640" y="208" text-anchor="end">Hz, each octave the same width</text>
+          <line x1="328.2" y1="172" x2="328.2" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="369.7" y1="172" x2="369.7" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="399.1" y1="172" x2="399.1" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="257.3" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <line x1="340.1" y1="172" x2="340.1" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="381.5" y1="172" x2="381.5" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="411" y1="172" x2="411" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="269.2" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <line x1="351.9" y1="172" x2="351.9" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="393.4" y1="172" x2="393.4" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="422.8" y1="172" x2="422.8" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="281" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <line x1="357.8" y1="172" x2="357.8" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="399.3" y1="172" x2="399.3" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="428.7" y1="172" x2="428.7" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="286.9" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <line x1="369.6" y1="172" x2="369.6" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="411.1" y1="172" x2="411.1" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="440.5" y1="172" x2="440.5" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="298.7" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <line x1="381.4" y1="172" x2="381.4" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="422.9" y1="172" x2="422.9" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="452.3" y1="172" x2="452.3" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="310.5" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <line x1="393.2" y1="172" x2="393.2" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="434.7" y1="172" x2="434.7" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="464.1" y1="172" x2="464.1" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="322.3" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <line x1="399.1" y1="172" x2="399.1" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="440.6" y1="172" x2="440.6" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <line x1="470" y1="172" x2="470" y2="162" style="stroke: var(--muted); stroke-width: 1"/>
+          <circle cx="328.2" cy="167" r="3.2" style="fill: var(--accent)"/>
+          <text class="d-s" x="257.3" y="152" text-anchor="middle" style="fill: var(--accent)">C4</text>
+          <text class="d-s" x="328.2" y="152" text-anchor="middle" style="fill: var(--accent)">C5</text>
+          <text class="d-s" x="640" y="22" text-anchor="end">dots: notes · ticks: harmonics 2×, 3×, 4×</text>
+          </svg>
+        </div>
+        <figcaption><b>Why the log axis spreads the scale out.</b> The notes C4 to C5 (dots) and their 2nd to 4th harmonics (ticks), placed to scale on a linear axis and on a log axis, both running to the Nyquist frequency at sr = 22,050 Hz. On the linear axis the whole octave fills about 14 of 600 pixels. On the log axis every octave gets the same width, the way we hear pitch.</figcaption>
+      </figure>
+    </section>
+
+    <section id="genres">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=1096s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 18:16</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=1158s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 19:18 comparing them</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=1322s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 22:02 anecdotal</a>
+        </div>
+        <h2>Spectrograms of three genres</h2>
+      </div>
+      <p>The same steps, in one cell, for the three songs: extract the STFT, take the squared magnitude, convert to decibels, and plot with a log frequency axis. The result is a log-frequency, log-amplitude spectrogram for each song.</p>
+      <div class="code-cap">Notebook · Visualising songs from different genres</div>
+<pre class="codeblock"><code>S_debussy = librosa.stft(debussy, n_fft=FRAME_SIZE, hop_length=HOP_SIZE)
+S_redhot = librosa.stft(redhot, n_fft=FRAME_SIZE, hop_length=HOP_SIZE)
+S_duke = librosa.stft(duke, n_fft=FRAME_SIZE, hop_length=HOP_SIZE)
+
+Y_debussy = librosa.power_to_db(np.abs(S_debussy) ** 2)
+Y_redhot = librosa.power_to_db(np.abs(S_redhot) ** 2)
+Y_duke = librosa.power_to_db(np.abs(S_duke) ** 2)
+
+plot_spectrogram(Y_debussy, sr, HOP_SIZE, y_axis="log")
+plot_spectrogram(Y_redhot, sr, HOP_SIZE, y_axis="log")
+plot_spectrogram(Y_duke, sr, HOP_SIZE, y_axis="log")</code></pre>
+      <p>In these plots, the redder the colour, the more energy at that frequency at that moment.</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Piece</th><th>What the spectrogram shows</th></tr></thead>
+          <tbody>
+            <tr><td><b>Debussy</b><span class="sub">orchestral, smooth strings</span></td><td>The distribution of energy across frequencies changes a lot over time. The crescendo in the middle of the snippet shows up as higher frequencies gaining energy. Towards the end the music fades, and the colours fade with it.</td></tr>
+            <tr><td><b>Red Hot Chili Peppers</b><span class="sub">rock</span></td><td>A pattern that repeats itself a lot, and much activity in the low frequencies. That comes from the drums (kick drum, snare, bass drum) playing a typical rock pattern. The music is built on rhythmic and melodic patterns, and you can recognize them in the picture.</td></tr>
+            <tr><td><b>Duke Ellington</b><span class="sub">jazz</span></td><td>A bit of both worlds. There are visible patterns from the groove of the drum kit and bass, but it is more fluid and less strict than the rock song.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>This is an anecdotal example. Still, features like these do tend to appear across genres, so someone experienced with spectrograms can often make a fair guess whether they are looking at a classical piece or a rock ballad.</p>
+      <p>Next: <dfn>mel spectrograms</dfn>, a flavour of spectrogram that is more perceptually relevant than the raw spectrograms of this video (<a href="asp-07.html">Part 7</a>).</p>
+    </section>
+
+    <!-- ============ REVISION ============ -->
+    <section id="terms">
+      <div class="sec-head"><h2>Key terms</h2></div>
+      <dl class="terms">
+        <div><dt>Short-time Fourier transform (STFT)</dt><dd>A DFT of each short, windowed, overlapping frame of a signal; output \(S(m,k)\).</dd></div>
+        <div><dt>Frame</dt><dd>A short chunk of consecutive samples; frame \(m\) starts at sample \(mH\).</dd></div>
+        <div><dt>Frame size \(K\)</dt><dd>Samples per frame; usually a power of 2 (512 to 8192) so the FFT can be used.</dd></div>
+        <div><dt>Window size</dt><dd>Samples the window function covers; normally equal to the frame size, otherwise the rest is zero-padded.</dd></div>
+        <div><dt>Hop size \(H\)</dt><dd>Samples slid right between consecutive frames; absolute (256, 512, …) or a fraction of \(K\).</dd></div>
+        <div><dt>Window function</dt><dd>Multiplied sample by sample with a frame: \(x_w(k) = x(k)\,w(k)\).</dd></div>
+        <div><dt>Hann window</dt><dd>Bell-shaped window \(0.5(1-\cos\frac{2\pi k}{K-1})\); tapers frame edges to zero; the default in practice.</dd></div>
+        <div><dt>Frequency bin \(k\)</dt><dd>One row of the STFT; there are \(K/2+1\) of them, from 0 Hz to the Nyquist frequency.</dd></div>
+        <div><dt>Temporal bin \(m\)</dt><dd>One column of the STFT: the frame number, a proxy for time.</dd></div>
+        <div><dt>Spectral matrix</dt><dd>The STFT output: complex coefficients, shape (bins, frames).</dd></div>
+        <div><dt>Time–frequency trade-off</dt><dd>Larger frames give finer frequency resolution but coarser time resolution, and vice versa.</dd></div>
+        <div><dt>Spectrogram</dt><dd>\(Y(m,k) = |S(m,k)|^2\) drawn as a heat map: time across, frequency up.</dd></div>
+        <div><dt>Log-amplitude / log-frequency spectrogram</dt><dd>Spectrogram in decibels (<code>power_to_db</code>) and/or with a log frequency axis (<code>y_axis="log"</code>), closer to how we hear.</dd></div>
+        <div><dt>Time–frequency representation</dt><dd>A representation that shows which frequencies are present and when; the spectrogram is one.</dd></div>
+      </dl>
+    </section>
+
+    <section id="test">
+      <div class="sec-head"><h2>Test yourself</h2></div>
+      <div class="quiz">
+        <details><summary><span class="q">Q1</span><span>A signal has 16,384 samples. With frame size 2048 and hop size 512, what is the shape of its STFT (V15's formulas)?</span><span class="tog"></span></summary>
+          <p>Bins: \(2048/2 + 1 = 1025\). Frames: \((16384 - 2048)/512 + 1 = 28 + 1 = 29\). Shape \((1025, 29)\). (librosa's default <code>center=True</code> would give \(1 + 16384/512 = 33\) frames.)</p></details>
+        <details><summary><span class="q">Q2</span><span>At sr = 22,050 Hz with \(K = 2048\), what frequency range do the bins cover, how far apart are they, and where is bin 100?</span><span class="tog"></span></summary>
+          <p>From 0 Hz to the Nyquist frequency, 11,025 Hz, in 1025 equal steps. The spacing is \(22050/2048 \approx 10.77\) Hz, so bin 100 is at about 1076.7 Hz and the last bin, \(k = 1024\), is at 11,025 Hz.</p></details>
+        <details><summary><span class="q">Q3</span><span>A DFT of \(K\) samples has \(K\) bins. Why does the STFT keep only \(K/2 + 1\)?</span><span class="tog"></span></summary>
+          <p>The DFT is mirror-symmetric around the Nyquist frequency, so the second half repeats the first. Keeping bins 0 to \(K/2\) (0 Hz up to and including Nyquist) loses nothing.</p></details>
+        <details><summary><span class="q">Q4</span><span>With \(H = 512\) and \(K = 2048\), which samples does frame \(m = 3\) cover? At 22,050 Hz, what time span is that?</span><span class="tog"></span></summary>
+          <p>It starts at \(mH = 3 \times 512 = 1536\) and ends at \(1536 + 2047 = 3583\). That is from \(1536/22050 \approx 69.7\) ms to \(3584/22050 \approx 162.5\) ms, a frame of 92.9 ms.</p></details>
+        <details><summary><span class="q">Q5</span><span>You are building an onset detector. Should you lean towards a small or a large frame size, and what do you give up?</span><span class="tog"></span></summary>
+          <p>A small frame: onset detection needs to know precisely when things happen, so time resolution matters most. You give up frequency resolution, because fewer samples per frame means fewer, wider frequency bins.</p></details>
+        <details><summary><span class="q">Q6</span><span>Compute the Hann window for \(K = 5\), counting \(k = 0, \dots, 4\). Why is it preferred to the rectangular window?</span><span class="tog"></span></summary>
+          <p>\(w(k) = 0.5(1 - \cos(2\pi k/4))\) gives \(0,\ 0.5,\ 1,\ 0.5,\ 0\). It tapers the frame to zero at both ends, so the windowed frame has no discontinuities at its edges. The rectangular window cuts the signal off abruptly there.</p></details>
+        <details><summary><span class="q">Q7</span><span>One STFT entry is \(S(m,k) = 3 - 4i\). What is the spectrogram value, and what does <code>power_to_db</code> (ref = 1) turn it into?</span><span class="tog"></span></summary>
+          <p>\(Y = |3 - 4i|^2 = 3^2 + 4^2 = 25\). In decibels, \(10\log_{10} 25 \approx 13.98\) dB.</p></details>
+        <details><summary><span class="q">Q8</span><span>Your first spectrogram is almost entirely black, with a few faint lines squashed at the bottom. What two changes from V16 fix it, and why?</span><span class="tog"></span></summary>
+          <p>Convert the power to decibels with <code>librosa.power_to_db</code>, because we perceive amplitude logarithmically. Then plot with <code>y_axis="log"</code>, because we perceive frequency logarithmically, so a log axis spreads the low notes out.</p></details>
+      </div>
+    </section>
+
+    <!-- PAGER:START --><nav class="pager" aria-label="Previous and next part"><a href="asp-05.html"><span class="dir">← Part 5</span><span class="nm">The discrete Fourier transform, in theory and in Python</span></a><a class="next" href="asp-07.html"><span class="dir">Part 7 →</span><span class="nm">Mel spectrograms</span></a></nav><!-- PAGER:END -->
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="foot-inner gutter">Written from the YouTube auto-generated captions of Valerio Velardo's videos in <i>Audio Signal Processing for Machine Learning</i>, with the slides and notebooks from the course's GitHub repository (MIT licence). Timestamp links open the video at that moment. Charts marked synthetic use data generated for these notes. Not affiliated with Valerio Velardo or IIT Madras.</div>
+</footer>
+
+<script src="notes.js"></script>
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let seed = 606;
+  const rand = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const normal = () => { let u = 0; while (u === 0) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
+
+  /* ---------- Shared synthetic signal: 4 notes, 3 clicks, 2 steady tones ---------- */
+  const SR = 8000, DUR = 1.6;
+  const NOTES = [[523.25, 0.10, 'C5'], [659.26, 0.45, 'E5'], [783.99, 0.80, 'G5'], [1046.5, 1.15, 'C6']], NOTE_LEN = 0.33;
+  const CLICKS = [0.30, 0.90, 1.35], CLICK_LEN = 0.004;
+  const synth = rate => {
+    seed = 606;
+    const n = Math.round(DUR * rate), y = new Float32Array(n), TAU = 2 * Math.PI;
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      let v = 0.12 * Math.sin(TAU * 2700 * t) + 0.12 * Math.sin(TAU * 2800 * t + 1);
+      for (const [f, t0] of NOTES) {
+        const u = t - t0;
+        if (u >= 0 && u < NOTE_LEN) {
+          const env = Math.min(1, u / 0.01) * Math.exp(-4 * u) * Math.min(1, (NOTE_LEN - u) / 0.02);
+          v += env * (Math.sin(TAU * f * u) + 0.45 * Math.sin(2 * TAU * f * u) + 0.2 * Math.sin(3 * TAU * f * u));
+        }
+      }
+      y[i] = v + 0.002 * normal();
+    }
+    for (const tc of CLICKS) {
+      const i0 = Math.round(tc * rate), L = Math.round(CLICK_LEN * rate);
+      for (let j = 0; j < L && i0 + j < n; j++) y[i0 + j] += 0.8 * normal() * Math.exp(-j / (0.0008 * rate));
+    }
+    return y;
+  };
+  const SIG = synth(SR), N = SIG.length;
+
+  /* ---------- Radix-2 FFT (in place) and STFT ---------- */
+  const fft = (re, im) => {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), half = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < half; k++) {
+          const a = i + k, b = a + half;
+          const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+          const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+        }
+      }
+    }
+  };
+  const hannWin = K => Float64Array.from({ length: K }, (_, k) => 0.5 * (1 - Math.cos(2 * Math.PI * k / (K - 1))));
+  /* S(m,k) = sum_n x(n + mH) w(n) e^{-i 2 pi n k / K}; returns |S|^2 for k = 0..K/2 */
+  const stft = (y, K, H, hann) => {
+    const w = hann ? hannWin(K) : new Float64Array(K).fill(1);
+    const M = Math.floor((y.length - K) / H) + 1, B = K / 2 + 1, P = [];
+    const re = new Float64Array(K), im = new Float64Array(K);
+    let mx = 0;
+    for (let m = 0; m < M; m++) {
+      for (let n = 0; n < K; n++) { re[n] = y[n + m * H] * w[n]; im[n] = 0; }
+      fft(re, im);
+      const col = new Float64Array(B);
+      for (let k = 0; k < B; k++) { col[k] = re[k] * re[k] + im[k] * im[k]; if (col[k] > mx) mx = col[k]; }
+      P.push(col);
+    }
+    return { P, M, B, mx };
+  };
+  const toLevels = (P, mx, db, range) => P.map(c => Float64Array.from(c, v => db ? Math.max(0, Math.min(1, (10 * Math.log10(v / mx + 1e-30) + range) / range)) : v / mx));
+
+  /* Heat map: one path per opacity level, thin rows grouped, equal runs merged across time. */
+  const LEVELS = 12;
+  const heat = (g, vals, colSpan, rowSpan) => {
+    while (g.firstChild) g.removeChild(g.firstChild);
+    const C = vals.length, B = vals[0].length, groups = [];
+    let cur = null;
+    for (let k = 0; k < B; k++) {
+      const r = rowSpan(k); if (!r) continue;
+      if (!cur) cur = { ks: [k], y0: r[0], y1: r[1] };
+      else { cur.ks.push(k); cur.y0 = Math.min(cur.y0, r[0]); cur.y1 = Math.max(cur.y1, r[1]); }
+      if (cur.y1 - cur.y0 >= 1.2) { groups.push(cur); cur = null; }
+    }
+    if (cur) groups.push(cur);
+    const d = Array.from({ length: LEVELS + 1 }, () => []);
+    const lv = new Int8Array(C);
+    for (const gr of groups) {
+      for (let c = 0; c < C; c++) { let v = 0; for (const k of gr.ks) if (vals[c][k] > v) v = vals[c][k]; lv[c] = Math.round(v * LEVELS); }
+      let start = 0;
+      for (let c = 1; c <= C; c++) {
+        if (c === C || lv[c] !== lv[start]) {
+          const L = lv[start];
+          if (L > 0) { const xa = colSpan(start)[0], xb = colSpan(c - 1)[1]; d[L].push(`M${xa.toFixed(1)} ${gr.y0.toFixed(1)}H${xb.toFixed(1)}V${gr.y1.toFixed(1)}H${xa.toFixed(1)}Z`); }
+          start = c;
+        }
+      }
+    }
+    for (let L = 1; L <= LEVELS; L++) if (d[L].length) mk('path', { d: d[L].join(''), style: `fill: var(--accent); fill-opacity: ${(L / LEVELS).toFixed(3)}` }, g);
+  };
+  const envelopePath = (y, a, b, x0, x1, yc, half) => {
+    const cols = Math.round(x1 - x0), n = b - a, top = [], bot = [];
+    let peak = 0; for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(y[i]));
+    for (let c = 0; c < cols; c++) {
+      const i0 = a + Math.floor(c * n / cols), i1 = Math.max(i0 + 1, a + Math.floor((c + 1) * n / cols));
+      let lo = Infinity, hi = -Infinity;
+      for (let i = i0; i < i1; i++) { if (y[i] < lo) lo = y[i]; if (y[i] > hi) hi = y[i]; }
+      top.push(`${(x0 + c + 0.5).toFixed(1)} ${(yc - half * hi / peak).toFixed(1)}`);
+      bot.push(`${(x0 + c + 0.5).toFixed(1)} ${(yc - half * lo / peak).toFixed(1)}`);
+    }
+    return 'M' + top.join(' L') + ' L' + bot.reverse().join(' L') + ' Z';
+  };
+  const noteAt = t => NOTES.find(([, t0]) => t >= t0 && t < t0 + NOTE_LEN);
+
+  /* ---------- Widget 1: building S(m, k) one frame at a time ---------- */
+  (() => {
+    const svg = document.getElementById('frames-svg'); if (!svg) return;
+    const K = 256, H = 128, { P, M, B, mx } = stft(SIG, K, H, true), lv = toLevels(P, mx, true, 70);
+    const win = hannWin(K);
+    const X0 = 60, X1 = 620, W = X1 - X0;
+    // Panel A: the whole signal
+    const A = { yc: 60, half: 30 };
+    mk('text', { x: X0 - 6, y: A.yc + 4, 'text-anchor': 'end', class: 'c-title' }, svg).textContent = 'x(n)';
+    mk('path', { d: envelopePath(SIG, 0, N, X0, X1, A.yc, A.half), style: 'fill: var(--ink-2)' }, svg);
+    [0, 0.4, 0.8, 1.2, 1.6].forEach(t => {
+      const x = X0 + W * t / DUR;
+      mk('line', { x1: x, x2: x, y1: A.yc + A.half + 2, y2: A.yc + A.half + 6, class: 'c-axis' }, svg);
+      mk('text', { x, y: A.yc + A.half + 18, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = t === 1.6 ? '1.6 s' : t;
+    });
+    const zoomL = mk('line', { class: 'c-faint' }, svg), zoomR = mk('line', { class: 'c-faint' }, svg);
+    const box = mk('rect', { y: A.yc - A.half - 4, height: 2 * A.half + 8, style: 'fill: var(--accent); fill-opacity: .18; stroke: var(--accent); stroke-width: 1.5' }, svg);
+    const boxLbl = mk('text', { y: A.yc - A.half - 8, 'text-anchor': 'middle', class: 'c-lbl' }, svg);
+    // Panel B: the frame, the window and the windowed frame
+    const Bp = { yc: 172, half: 32 };
+    mk('text', { x: X0, y: 128, class: 'c-title' }, svg).textContent = 'Frame m, n = 0 … 255';
+    const lg = [[340, 'x(n + mH)', 'stroke: var(--muted); stroke-width: 1.2'], [432, 'w(n)', 'stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 4 3'], [500, 'x(n + mH) · w(n)', 'stroke: var(--accent); stroke-width: 2']];
+    lg.forEach(([x, t, st]) => { mk('line', { x1: x, x2: x + 16, y1: 124, y2: 124, style: st }, svg); mk('text', { x: x + 21, y: 128, class: 'c-note' }, svg).textContent = t; });
+    mk('line', { x1: X0, x2: X1, y1: Bp.yc, y2: Bp.yc, class: 'c-faint' }, svg);
+    const raw = mk('path', { style: 'fill: none; stroke: var(--muted); stroke-width: 1' }, svg);
+    mk('path', { d: 'M' + Array.from(win, (v, n) => `${(X0 + W * n / (K - 1)).toFixed(1)} ${(Bp.yc - Bp.half * v).toFixed(1)}`).join(' L'), style: 'fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 4 3' }, svg);
+    const wnd = mk('path', { style: 'fill: none; stroke: var(--accent); stroke-width: 1.6' }, svg);
+    // Panel C: spectrum of frame m (left) and spectrogram so far (right)
+    const C = { top: 258, bot: 418 }, FMAX = SR / 2, ch = C.bot - C.top;
+    const fy = f => C.bot - ch * f / FMAX;
+    mk('text', { x: 64, y: 248, class: 'c-title' }, svg).textContent = '|S(m, k)|² in dB';
+    mk('text', { x: 200, y: 248, class: 'c-title' }, svg).textContent = 'Spectrogram: columns m = 0 … current';
+    [0, 1000, 2000, 3000, 4000].forEach(f => {
+      mk('line', { x1: 56, x2: 60, y1: fy(f), y2: fy(f), class: 'c-axis' }, svg);
+      mk('text', { x: 52, y: fy(f) + 4, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = f === 0 ? '0 Hz' : (f / 1000) + 'k';
+    });
+    mk('line', { x1: 60, x2: 60, y1: C.top, y2: C.bot, class: 'c-axis' }, svg);
+    mk('line', { x1: 64, x2: 184, y1: C.bot, y2: C.bot, class: 'c-axis' }, svg);
+    mk('text', { x: 64, y: C.bot + 16, class: 'c-tick' }, svg).textContent = '−70';
+    mk('text', { x: 184, y: C.bot + 16, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = '0 dB';
+    const spec = mk('path', { style: 'fill: var(--accent); fill-opacity: .22; stroke: var(--accent); stroke-width: 1.2' }, svg);
+    const SX0 = 200, SX1 = 620, cw = (SX1 - SX0) / M;
+    mk('rect', { x: SX0, y: C.top, width: SX1 - SX0, height: ch, style: 'fill: none; stroke: var(--rule); stroke-width: 1' }, svg);
+    const defs = mk('defs', {}, svg), cp = mk('clipPath', { id: 'asp06-frames-clip' }, defs);
+    const clipR = mk('rect', { x: SX0, y: C.top - 1, height: ch + 2 }, cp);
+    const g = mk('g', { 'clip-path': 'url(#asp06-frames-clip)', 'shape-rendering': 'crispEdges' }, svg);
+    heat(g, lv, c => [SX0 + c * cw, SX0 + (c + 1) * cw], k => { const f0 = Math.max(0, (k - 0.5) * SR / K), f1 = Math.min(FMAX, (k + 0.5) * SR / K); return [fy(f1), fy(f0)]; });
+    const colBox = mk('rect', { y: C.top - 2, height: ch + 4, width: cw, style: 'fill: none; stroke: var(--ink); stroke-width: 1.4' }, svg);
+    [0, 25, 50, 75, 98].forEach(m => mk('text', { x: SX0 + (m + 0.5) * cw, y: C.bot + 16, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = m);
+    mk('text', { x: SX1, y: C.bot + 30, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'frame m';
+
+    const slider = document.getElementById('frames-m'), out = document.getElementById('frames-m-out');
+    const spanOut = document.getElementById('frames-span'), timeOut = document.getElementById('frames-time'), peakOut = document.getElementById('frames-peak'), status = document.getElementById('frames-status');
+    const playBtn = document.getElementById('frames-play'), playLabel = playBtn.textContent;
+    let m = parseInt(slider.value, 10), timer = null;
+    const draw = () => {
+      const s0 = m * H, xa = X0 + W * s0 / N, xw = Math.max(3, W * K / N);
+      box.setAttribute('x', xa); box.setAttribute('width', xw);
+      boxLbl.setAttribute('x', Math.min(X1 - 30, Math.max(X0 + 30, xa + xw / 2))); boxLbl.textContent = `frame ${m}`;
+      zoomL.setAttribute('x1', xa); zoomL.setAttribute('y1', A.yc + A.half + 4); zoomL.setAttribute('x2', X0); zoomL.setAttribute('y2', Bp.yc - Bp.half - 4);
+      zoomR.setAttribute('x1', xa + xw); zoomR.setAttribute('y1', A.yc + A.half + 4); zoomR.setAttribute('x2', X1); zoomR.setAttribute('y2', Bp.yc - Bp.half - 4);
+      let pk = 1e-9; for (let n = 0; n < K; n++) pk = Math.max(pk, Math.abs(SIG[s0 + n]));
+      const px = n => (X0 + W * n / (K - 1)).toFixed(1), py = v => (Bp.yc - Bp.half * v / pk).toFixed(1);
+      raw.setAttribute('d', 'M' + Array.from({ length: K }, (_, n) => `${px(n)} ${py(SIG[s0 + n])}`).join(' L'));
+      wnd.setAttribute('d', 'M' + Array.from({ length: K }, (_, n) => `${px(n)} ${py(SIG[s0 + n] * win[n])}`).join(' L'));
+      const col = lv[m];
+      let d = `M64 ${C.bot}`;
+      for (let k = 0; k < B; k++) d += ` L${(64 + 120 * col[k]).toFixed(1)} ${fy(k * SR / K).toFixed(1)}`;
+      spec.setAttribute('d', d + ` L64 ${C.top} Z`);
+      clipR.setAttribute('width', (m + 1) * cw);
+      colBox.setAttribute('x', SX0 + m * cw);
+      let kb = 0; for (let k = 1; k < B; k++) if (P[m][k] > P[m][kb]) kb = k;
+      out.textContent = m;
+      spanOut.textContent = `${s0} … ${s0 + K - 1}`;
+      timeOut.textContent = `${(s0 / SR).toFixed(3)}–${((s0 + K) / SR).toFixed(3)} s`;
+      peakOut.textContent = `k = ${kb} · ${Math.round(kb * SR / K)} Hz`;
+      const t0 = s0 / SR, t1 = (s0 + K) / SR, tc = (t0 + t1) / 2;
+      const click = CLICKS.find(c => c + CLICK_LEN > t0 && c < t1), note = noteAt(tc);
+      if (click !== undefined) status.textContent = `A click falls in frame ${m}: its energy spreads over every frequency, a vertical stripe in the spectrogram.`;
+      else if (note) status.textContent = `Note ${note[2]} is playing: peaks near ${Math.round(note[0])}, ${Math.round(2 * note[0])} and ${Math.round(3 * note[0])} Hz (fundamental and harmonics), plus the quiet tones near 2700–2800 Hz.`;
+      else status.textContent = 'Between notes: only the two quiet steady tones near 2700–2800 Hz remain.';
+      if (m === M - 1) status.textContent += ` Last frame: S(m, k) is complete, shape (${B}, ${M}).`;
+    };
+    const stop = () => { if (timer) cancelAnimationFrame(timer); timer = null; playBtn.textContent = playLabel; };
+    draw();
+    slider.addEventListener('input', () => { stop(); m = parseInt(slider.value, 10); draw(); });
+    playBtn.addEventListener('click', () => {
+      if (timer) { stop(); return; }
+      if (reduce) { m = M - 1; slider.value = m; draw(); return; }
+      if (m >= M - 1) m = 0;
+      playBtn.textContent = 'Pause';
+      let last = 0;
+      const step = now => {
+        if (now - last >= 55) { last = now; m = Math.min(M - 1, m + 1); slider.value = m; draw(); }
+        if (m >= M - 1) { timer = null; playBtn.textContent = playLabel; return; }
+        timer = requestAnimationFrame(step);
+      };
+      timer = requestAnimationFrame(step);
+    });
+  })();
+
+  /* ---------- Widget 2: spectrogram explorer ---------- */
+  (() => {
+    const svg = document.getElementById('spec-svg'); if (!svg) return;
+    const KS = [64, 128, 256, 512, 1024], DIV = { 1: 2, 2: 4, 3: 8 };
+    const X0 = 58, X1 = 552, Y0 = 26, Y1 = 286, FMAX = SR / 2, FMIN = 60, MAXCOLS = 420;
+    const ui = id => document.getElementById(id);
+    const kIn = ui('spec-k'), hIn = ui('spec-h'), hannIn = ui('spec-hann'), dbIn = ui('spec-db'), logIn = ui('spec-log');
+    const kOut = ui('spec-k-out'), hOut = ui('spec-h-out'), status = ui('spec-status');
+    const axes = mk('g', {}, svg);
+    const g = mk('g', { 'shape-rendering': 'crispEdges' }, svg);
+    mk('rect', { x: X0, y: Y0, width: X1 - X0, height: Y1 - Y0, style: 'fill: none; stroke: var(--rule); stroke-width: 1' }, svg);
+    const tx = t => X0 + (X1 - X0) * t / DUR;
+    const render = () => {
+      const K = KS[+kIn.value], H = K / DIV[+hIn.value], hann = hannIn.checked, db = dbIn.checked, logf = logIn.checked;
+      const { P, M, B, mx } = stft(SIG, K, H, hann), lv = toLevels(P, mx, db, 80);
+      const fy = f => logf ? Y1 - (Y1 - Y0) * Math.log(f / FMIN) / Math.log(FMAX / FMIN) : Y1 - (Y1 - Y0) * f / FMAX;
+      // pool columns for display
+      const p = Math.ceil(M / MAXCOLS), cols = [], spans = [];
+      for (let s = 0; s < M; s += p) {
+        const e = Math.min(M, s + p), c = new Float64Array(B);
+        for (let m = s; m < e; m++) for (let k = 0; k < B; k++) if (lv[m][k] > c[k]) c[k] = lv[m][k];
+        cols.push(c);
+        spans.push([tx((s * H + K / 2 - H / 2) / SR), tx(((e - 1) * H + K / 2 + H / 2) / SR)]);
+      }
+      heat(g, cols, c => spans[c], k => {
+        let f0 = (k - 0.5) * SR / K, f1 = (k + 0.5) * SR / K;
+        f1 = Math.min(FMAX, f1);
+        if (logf) { if (f1 <= FMIN) return null; f0 = Math.max(FMIN, f0); } else f0 = Math.max(0, f0);
+        return [fy(f1), fy(f0)];
+      });
+      // axes
+      while (axes.firstChild) axes.removeChild(axes.firstChild);
+      mk('text', { x: X0 - 6, y: 14, 'text-anchor': 'end', class: 'c-tick' }, axes).textContent = 'Hz';
+      (logf ? [62.5, 125, 250, 500, 1000, 2000, 4000] : [0, 1000, 2000, 3000, 4000]).forEach(f => {
+        const y = fy(f);
+        mk('line', { x1: X0 - 4, x2: X0, y1: y, y2: y, class: 'c-axis' }, axes);
+        mk('text', { x: X0 - 7, y: y + 4, 'text-anchor': 'end', class: 'c-tick' }, axes).textContent = f >= 1000 ? (f / 1000) + 'k' : f;
+      });
+      [0, 0.4, 0.8, 1.2, 1.6].forEach(t => {
+        mk('line', { x1: tx(t), x2: tx(t), y1: Y1, y2: Y1 + 4, class: 'c-axis' }, axes);
+        mk('text', { x: tx(t), y: Y1 + 17, 'text-anchor': 'middle', class: 'c-tick' }, axes).textContent = t === 1.6 ? '1.6 s' : t;
+      });
+      CLICKS.forEach((c, i) => {
+        mk('path', { d: `M${tx(c).toFixed(1)} ${Y0 - 2} l-4 -7 h8 z`, style: 'fill: var(--ink-2)' }, axes);
+        if (i === 0) mk('text', { x: tx(c) + 8, y: Y0 - 4, class: 'c-note' }, axes).textContent = 'click';
+      });
+      const yt = fy(2750);
+      mk('path', { d: `M${X1 + 3} ${yt.toFixed(1)} l7 -4 v8 z`, style: 'fill: var(--ink-2)' }, axes);
+      mk('text', { x: X1 + 13, y: yt - 2, class: 'c-note' }, axes).textContent = 'tones';
+      mk('text', { x: X1 + 13, y: yt + 11, class: 'c-tick' }, axes).textContent = '2700, 2800';
+      // readouts and status
+      const df = SR / K, dt = 1000 * K / SR;
+      kOut.textContent = `${K} samples`;
+      hOut.textContent = `K/${DIV[+hIn.value]} = ${H}`;
+      ui('spec-shape').textContent = `(${B}, ${M})`;
+      ui('spec-df').textContent = `${df.toFixed(df < 10 ? 2 : 1)} Hz`;
+      ui('spec-dt').textContent = `${dt.toFixed(0)} ms`;
+      ui('spec-hop').textContent = `${(1000 * H / SR).toFixed(H < 8 * 2 ? 1 : 0)} ms`;
+      let msg;
+      if (!db) msg = 'Linear power: only the loudest components show and most of the picture is empty, like V16\'s first plot. Switch decibels back on (power_to_db).';
+      else if (K <= 128) msg = `Short frames (${dt.toFixed(0)} ms): the clicks are sharp vertical lines, but bins are ${df.toFixed(1)} Hz apart, so the tones at 2700 and 2800 Hz merge into one band.`;
+      else if (K >= 512) msg = `Long frames (${dt.toFixed(0)} ms): ${df.toFixed(1)} Hz bins split the 2700 and 2800 Hz tones into two lines${logf ? ' (easier to see with the log axis off)' : ''}, but each click is smeared over roughly ${dt.toFixed(0)} ms.`;
+      else msg = `A middle ground: ${df.toFixed(1)} Hz bins just separate the two tones, and the clicks stay fairly sharp.`;
+      if (!hann) msg += ' Rectangular window: energy leaks into far-away bins, so every line is smeared up and down.';
+      if (logf) msg += ' Log axis: the low notes get more room and the high frequencies are squeezed together.';
+      status.textContent = msg;
+    };
+    render();
+    [kIn, hIn].forEach(el => el.addEventListener('input', render));
+    [hannIn, dbIn, logIn].forEach(el => el.addEventListener('change', render));
+
+    // Play the synthetic signal (only on click)
+    const play = ui('spec-play'), playLabel = play.textContent;
+    let ctx = null, src = null;
+    play.addEventListener('click', () => {
+      if (src) { src.stop(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { play.textContent = 'No Web Audio'; return; }
+      if (!ctx) ctx = new AC();
+      ctx.resume();
+      const y = synth(ctx.sampleRate), buf = ctx.createBuffer(1, y.length, ctx.sampleRate), ch0 = buf.getChannelData(0);
+      for (let i = 0; i < y.length; i++) ch0[i] = 0.3 * y[i];
+      src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+      src.onended = () => { src = null; play.textContent = playLabel; };
+      src.start(); play.textContent = 'Stop';
+    });
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Part 4 · The Fourier transform: intuition and complex numbers · Audio for ML · MLT Notes</title>
+<meta name="description" content="Notes on Valerio Velardo's Audio Signal Processing for Machine Learning, Part 4 (videos 10 to 12): the intuition behind the Fourier transform, complex numbers and Euler's formula, and the complex Fourier transform with its inverse, with the course's Python notebooks.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232647C9%22/%3E%3Cpath d=%22M7 23 L13 9 L16 17 L19 9 L25 23%22 fill=%22none%22 stroke=%22white%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="notes.css">
+<script src="theme.js"></script>
+<script>
+window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner gutter">
+    <!-- PARTNAV:START --><nav class="partnav" aria-label="Parts"><a href="index.html#audio">All notes</a><span class="sep">/</span><span>Audio for ML · Part 4 of 9</span><span class="sep">·</span><a href="asp-03.html">← Part 3</a><span class="sep">·</span><a href="asp-05.html">Part 5 →</a></nav><!-- PARTNAV:END -->
+    <div class="eyebrow">Valerio Velardo · Audio Signal Processing for ML</div>
+    <h1>The Fourier transform, from intuition to complex numbers</h1>
+    <p class="lede">The Fourier transform splits a sound into the pure tones it is made of: it compares the signal with a sinusoid at every frequency and keeps a magnitude and a phase for each. Complex numbers pack that pair into one number, so the whole procedure becomes one short integral, \(\hat g(f) = \int g(t)\,e^{-i2\pi ft}\,dt\), with an inverse that rebuilds the signal.</p>
+    <div class="meta">
+      <span><b>Part 4</b> of 9</span>
+      <span>Teacher <b>Valerio Velardo</b></span>
+      <span>Videos <b>V10–V12</b></span>
+      <span>About <b>107 min</b> of video</span>
+    </div>
+    <div class="watch">
+      <a class="btn solid" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · Fourier transform intuition</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=DgF4m0AWCgA" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · Complex numbers</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=KxRmbtJWUzI" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · Fourier transform with complex numbers</a>
+    </div>
+  </div>
+</header>
+
+<div class="page gutter">
+  <nav class="toc" aria-label="Contents">
+    <div>
+      <h4>V10 · Fourier transform intuition</h4>
+      <ul>
+        <li><a href="#intuition">A prism for sound</a></li>
+        <li><a href="#piano">Spectrum of a piano C5</a></li>
+        <li><a href="#zoom">Zooming into the waveform</a></li>
+        <li><a href="#phase">A sine wave and its phase</a></li>
+        <li><a href="#similarity">Similarity as an area</a></li>
+        <li><a href="#steps">The transform, step by step</a></li>
+        <li><a href="#reconstruct">Going back: the inverse</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V11 · Complex numbers</h4>
+      <ul>
+        <li><a href="#why-complex">Why complex numbers?</a></li>
+        <li><a href="#plane">The complex plane</a></li>
+        <li><a href="#polar">Polar coordinates</a></li>
+        <li><a href="#euler">Euler's formula and identity</a></li>
+        <li><a href="#polar-euler">Polar form with e^(iγ)</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V12 · Fourier transform with complex numbers</h4>
+      <ul>
+        <li><a href="#coefficient">One complex coefficient</a></li>
+        <li><a href="#complex-ft">The complex Fourier transform</a></li>
+        <li><a href="#winding">Wrapping the signal</a></li>
+        <li><a href="#centre">Centre of gravity, then sum</a></li>
+        <li><a href="#integral">Integral, magnitude, phase</a></li>
+        <li><a href="#inverse">Inverse and round trip</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Revision</h4>
+      <ul>
+        <li><a href="#terms">Key terms</a></li>
+        <li><a href="#test">Test yourself</a></li>
+        <li><a href="index.html#audio">All notes</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <div class="glance" id="glance">
+      <h2>At a glance</h2>
+      <ul>
+        <li>The <dfn>Fourier transform</dfn> works like a prism for sound. It splits a complex sound into its frequency components, taking us from the time domain to the frequency domain.</li>
+        <li>The idea: compare the signal with a sinusoid at each frequency \(f\). Multiply the two and measure the area (positive minus negative). Keep the phase \(\varphi_f\) that gives the largest area; that largest area is the magnitude \(d_f\).</li>
+        <li>A complex number \(c = a + ib\) can also be written \(c = |c|\,e^{i\gamma}\): a distance \(|c|\) and an angle \(\gamma\). With Euler's formula \(e^{i\gamma} = \cos\gamma + i\sin\gamma\), one number holds a magnitude and a phase.</li>
+        <li>The complex transform \(\hat g(f) = \int g(t)\,e^{-i2\pi ft}\,dt\) wraps the signal around the origin at frequency \(f\) and adds up the points. The result lands far from the origin only if \(f\) is in the signal. It encodes \(c_f = \frac{d_f}{\sqrt2}\,e^{-i2\pi\varphi_f}\).</li>
+        <li>The inverse \(g(t) = \int c_f\,e^{i2\pi ft}\,df\) adds the weighted, phase-shifted pure tones back together. No information is lost. All of this is continuous theory; the discrete version comes in <a href="asp-05.html">Part 5</a>.</li>
+      </ul>
+    </div>
+
+    <!-- ============ V10 ============ -->
+    <section id="intuition">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=96s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 1:36</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=188s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 3:08 time to frequency</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=287s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 4:47 deeper intuition</a>
+        </div>
+        <h2>A prism for sound</h2>
+      </div>
+      <p>The Fourier transform is at the core of signal processing, so Valerio splits it over several videos. This first one builds the intuition and formalizes it with a little maths at the end. V11 adds the complex numbers needed for the full maths, and V12 puts the two together.</p>
+      <p>He starts from the cover of Pink Floyd's <i>The Dark Side of the Moon</i>. A beam of white light, a complex waveform, goes into a prism and comes out split into its colour bands. The Fourier transform does the same with sound. A complex sound is a superposition of many pure tones (<a href="asp-01.html">Part 1</a>), and the transform plays the prism: it decomposes the sound into its <dfn>frequency components</dfn>.</p>
+      <p>That is a move from the <dfn>time domain</dfn> to the <dfn>frequency domain</dfn>. The waveform has time on the x-axis. After the transform the same sound is plotted against frequency, and a spike at some frequency means that frequency is an important component of the sound.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 224" role="img" aria-label="Left: one complex wave over three cycles, plotted against time. An arrow labelled Fourier transform, the prism, leads to the right: a magnitude plot with three spikes at f0, 2f0 and 3f0 of heights 1, 0.5 and 0.3.">
+            <defs><marker id="asp04-ah1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <text class="d-h" x="20" y="22">Time domain: one complex wave</text>
+            <line class="d-rule" x1="40" y1="128" x2="290" y2="128"/>
+            <line class="d-rule" x1="40" y1="56" x2="40" y2="200"/>
+            <text class="d-al" x="46" y="52">amplitude</text>
+            <text class="d-al" x="290" y="174" text-anchor="end">time →</text>
+            <path class="d-ln" d="M40.0 147.7 41.3 144.1 42.7 139.1 44.0 132.9 45.3 125.6 46.7 117.5 48.0 108.8 49.3 99.9 50.7 91.4 52.0 83.6 53.3 77.0 54.7 72.1 56.0 69.0 57.3 67.9 58.7 69.0 60.0 72.0 61.3 76.8 62.7 83.1 64.0 90.4 65.3 98.3 66.7 106.3 68.0 114.0 69.3 120.9 70.7 126.8 72.0 131.5 73.3 134.8 74.7 136.8 76.0 137.6 77.3 137.6 78.7 136.8 80.0 135.8 81.3 134.7 82.7 133.9 84.0 133.6 85.3 133.9 86.7 135.0 88.0 136.7 89.3 139.1 90.7 141.9 92.0 144.9 93.3 147.9 94.7 150.7 96.0 153.0 97.3 154.8 98.7 156.0 100.0 156.5 101.3 156.4 102.7 155.9 104.0 155.1 105.3 154.1 106.7 153.2 108.0 152.5 109.3 152.1 110.7 151.9 112.0 152.0 113.3 152.3 114.7 152.5 116.0 152.4 117.3 151.7 118.7 150.2 120.0 147.7 121.3 144.1 122.7 139.1 124.0 132.9 125.3 125.6 126.7 117.5 128.0 108.8 129.3 99.9 130.7 91.4 132.0 83.6 133.3 77.0 134.7 72.1 136.0 69.0 137.3 67.9 138.7 69.0 140.0 72.0 141.3 76.8 142.7 83.1 144.0 90.4 145.3 98.3 146.7 106.3 148.0 114.0 149.3 120.9 150.7 126.8 152.0 131.5 153.3 134.8 154.7 136.8 156.0 137.6 157.3 137.6 158.7 136.8 160.0 135.8 161.3 134.7 162.7 133.9 164.0 133.6 165.3 133.9 166.7 135.0 168.0 136.7 169.3 139.1 170.7 141.9 172.0 144.9 173.3 147.9 174.7 150.7 176.0 153.0 177.3 154.8 178.7 156.0 180.0 156.5 181.3 156.4 182.7 155.9 184.0 155.1 185.3 154.1 186.7 153.2 188.0 152.5 189.3 152.1 190.7 151.9 192.0 152.0 193.3 152.3 194.7 152.5 196.0 152.4 197.3 151.7 198.7 150.2 200.0 147.7 201.3 144.1 202.7 139.1 204.0 132.9 205.3 125.6 206.7 117.5 208.0 108.8 209.3 99.9 210.7 91.4 212.0 83.6 213.3 77.0 214.7 72.1 216.0 69.0 217.3 67.9 218.7 69.0 220.0 72.0 221.3 76.8 222.7 83.1 224.0 90.4 225.3 98.3 226.7 106.3 228.0 114.0 229.3 120.9 230.7 126.8 232.0 131.5 233.3 134.8 234.7 136.8 236.0 137.6 237.3 137.6 238.7 136.8 240.0 135.8 241.3 134.7 242.7 133.9 244.0 133.6 245.3 133.9 246.7 135.0 248.0 136.7 249.3 139.1 250.7 141.9 252.0 144.9 253.3 147.9 254.7 150.7 256.0 153.0 257.3 154.8 258.7 156.0 260.0 156.5 261.3 156.4 262.7 155.9 264.0 155.1 265.3 154.1 266.7 153.2 268.0 152.5 269.3 152.1 270.7 151.9 272.0 152.0 273.3 152.3 274.7 152.5 276.0 152.4 277.3 151.7 278.7 150.2 280.0 147.7" style="stroke-width:1.6"/>
+            <line class="d-ln" x1="300" y1="128" x2="378" y2="128" marker-end="url(#asp04-ah1)"/>
+            <text class="d-t" x="339" y="96" text-anchor="middle">Fourier</text>
+            <text class="d-t" x="339" y="112" text-anchor="middle">transform</text>
+            <text class="d-s" x="339" y="148" text-anchor="middle">(the prism)</text>
+            <text class="d-h" x="400" y="22">Frequency domain: its parts</text>
+            <line class="d-rule" x1="410" y1="190" x2="660" y2="190"/>
+            <line class="d-rule" x1="410" y1="56" x2="410" y2="190"/>
+            <text class="d-al" x="416" y="52">magnitude</text>
+            <text class="d-al" x="660" y="182" text-anchor="end">frequency →</text>
+            <line class="d-ln-acc" x1="460" y1="190" x2="460" y2="70" style="stroke-width:3"/>
+            <line class="d-ln-acc" x1="510" y1="190" x2="510" y2="130" style="stroke-width:3"/>
+            <line class="d-ln-acc" x1="560" y1="190" x2="560" y2="154" style="stroke-width:3"/>
+            <circle class="pt-tree" cx="460" cy="70" r="4.5"/><circle class="pt-tree" cx="510" cy="130" r="4.5"/><circle class="pt-tree" cx="560" cy="154" r="4.5"/>
+            <text class="d-s" x="472" y="74">1</text><text class="d-s" x="522" y="134">0.5</text><text class="d-s" x="572" y="158">0.3</text>
+            <text class="d-al" x="460" y="206" text-anchor="middle">f₀</text>
+            <text class="d-al" x="510" y="206" text-anchor="middle">2f₀</text>
+            <text class="d-al" x="560" y="206" text-anchor="middle">3f₀</text>
+          </svg>
+        </div>
+        <figcaption><b>From the time domain to the frequency domain.</b> The wave on the left is the sum of three pure tones at \(f_0\), \(2f_0\) and \(3f_0\) with amplitudes 1, 0.5 and 0.3 (an illustrative signal). Plotted against time, the parts are hidden. The transform, like the prism, separates them: one spike per component, drawn to scale with height equal to the tone's amplitude.</figcaption>
+      </figure>
+
+      <h3>The deeper intuition <a class="ts" style="vertical-align: 3px; margin-left: 6px;" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=287s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>4:47</a></h3>
+      <ul>
+        <li>Compare the original signal with sinusoids of many different frequencies.</li>
+        <li>For each frequency the comparison gives two numbers, a <dfn>magnitude</dfn> and a <dfn>phase</dfn>.</li>
+        <li>The magnitude measures similarity. The higher the magnitude, the more the signal resembles the sinusoid at that frequency.</li>
+      </ul>
+      <p>The phase gets its own section below. The rest of V10 makes "compare" concrete in a Jupyter notebook.</p>
+    </section>
+
+    <section id="piano">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=383s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 6:23</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=479s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 7:59 the FFT</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=547s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 9:07 the spectrum</a>
+        </div>
+        <h2>The spectrum of a piano C5</h2>
+      </div>
+      <p>The notebook analyses one piano key, the note C5, held for about a second and a half. He says the results matter more than the code here, and most of the lines were explained in earlier videos (loading audio with librosa is in <a href="asp-03.html">Part 3</a>).</p>
+      <div class="code-cap">Notebook · Fourier Transform.ipynb: imports, listen, load</div>
+<pre class="codeblock"><code><span class="kw">import</span> os
+<span class="kw">import</span> librosa
+<span class="kw">import</span> scipy <span class="kw">as</span> sp
+<span class="kw">import</span> IPython.display <span class="kw">as</span> ipd
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="cm"># load audio file in the player</span>
+BASE_FOLDER = "../audio_resources/"
+audio_path = os.path.join(BASE_FOLDER, "piano_c.wav")
+ipd.Audio(audio_path)
+
+<span class="cm"># load audio file</span>
+signal, sr = librosa.load(audio_path)</code></pre>
+      <p>The waveform has time on the x-axis and amplitude on the y-axis. It shows the attack of the note, then the decay, and the sound ends around 1.4 s.</p>
+      <div class="code-cap">Notebook · plot the waveform</div>
+<pre class="codeblock"><code><span class="cm"># plot waveform</span>
+plt.figure(figsize=(18, 8))
+librosa.display.waveshow(signal, sr=sr, alpha=0.5)
+plt.show()</code></pre>
+      <p class="note">Not in the video: the repository's notebook uses <code>waveshow</code>, the current name. Older librosa releases called it <code>waveplot</code>, which was removed in librosa 0.10.</p>
+      <p>The crucial step uses SciPy's <code>fft</code> module and its <code>fft</code> function, short for <dfn>fast Fourier transform</dfn>. Pass in the signal and out comes the Fourier transform. He does not show that raw output yet, because it is made of complex numbers (the topic of V11). What matters for now is that its <b>absolute value gives the magnitudes</b>, the y-axis of the spectrum. The x-axis holds the frequencies, spread from 0 Hz up to the sampling rate in as many steps as there are magnitudes.</p>
+      <div class="code-cap">Notebook · derive and plot the spectrum</div>
+<pre class="codeblock"><code><span class="cm"># derive spectrum using FT</span>
+ft = sp.fft.fft(signal)
+magnitude = np.absolute(ft)
+frequency = np.linspace(0, sr, len(magnitude))
+
+<span class="cm"># plot spectrum</span>
+plt.figure(figsize=(18, 8))
+plt.plot(frequency[:5000], magnitude[:5000]) <span class="cm"># magnitude spectrum</span>
+plt.xlabel("Frequency (Hz)")
+plt.ylabel("Magnitude")
+plt.show()</code></pre>
+      <p>The spectrum has a peak around 523 Hz, the frequency of the note C5. This is the <dfn>fundamental</dfn> of the sound. Smaller spikes follow at about 1046 Hz, then a third and a fourth, and a fifth so small it is almost invisible. The second spike is at twice the fundamental, the third at three times, the fourth at four times. That regular pattern marks a <dfn>harmonic sound</dfn>: the extra spikes are its harmonics, or overtones (partials and overtones are in <a href="asp-01.html">Part 1</a>).</p>
+      <p class="callout">Not in the video: <code>np.linspace(0, sr, len(magnitude))</code> spreads the bins from 0 Hz all the way to the sampling rate. Only the first half, up to \(sr/2 = 11\,025\) Hz, carries information; the second half mirrors it. Plotting the first 5000 bins shows 0 to about 3246 Hz. <a href="asp-05.html">Part 5</a> explains both points. On the repository's <code>piano_c.wav</code> the peaks sit near 527, 1056, 1592 and 2140 Hz.</p>
+    </section>
+
+    <section id="zoom">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=677s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 11:17</a>
+        <h2>Zooming into the waveform</h2>
+      </div>
+      <p>So far the transform is a black box. To open it he zooms into the waveform until the individual cycles are visible. First, a few numbers:</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Quantity</th><th class="num">Value</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>len(signal)</code></td><td class="num">33 968</td><td>samples, about 34 000</td></tr>
+            <tr><td><code>sr</code></td><td class="num">22 050 Hz</td><td>librosa's default sampling rate</td></tr>
+            <tr><td>One sample, \(1/sr\)</td><td class="num">4.54 × 10⁻⁵ s</td><td>a very short time</td></tr>
+            <tr><td>One cycle at 523 Hz, \(1/523\)</td><td class="num">0.00191 s</td><td>about 2 ms per cycle</td></tr>
+            <tr><td>400 samples, \(400/sr\)</td><td class="num">0.0181 s</td><td>about 9.5 cycles of the fundamental</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>He rounds this to 0.02 s and about ten cycles, a span where every cycle can be seen. The plot slices samples 10 000 to 10 400 from the middle of the note. <code>librosa.samples_to_time</code> converts sample indices to seconds so the x-axis is in seconds.</p>
+      <div class="code-cap">Notebook · durations, then 400 samples of the waveform</div>
+<pre class="codeblock"><code>len(signal)                <span class="cm"># 33968</span>
+
+d =  1 / sr
+d                          <span class="cm"># 4.5351473922902495e-05</span>
+
+d_523 = 1 / 523
+d_523                      <span class="cm"># 0.0019120458891013384</span>
+
+d_400_samples = 400 * d
+d_400_samples              <span class="cm"># 0.018140589569160998</span>
+
+<span class="cm"># zoom in to the waveform</span>
+samples = range(len(signal))
+t = librosa.samples_to_time(samples, sr=sr)
+
+plt.figure(figsize=(18, 8))
+plt.plot(t[10000:10400], signal[10000:10400])
+plt.xlabel("Time (s)")
+plt.ylabel("Amplitude")
+plt.show()</code></pre>
+    </section>
+
+    <section id="phase">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=840s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 14:00</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=939s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 15:39 changing the phase</a>
+        </div>
+        <h2>A sine wave and its phase</h2>
+      </div>
+      <p>The comparison uses sinusoids, so he recalls the formula of a sine wave:</p>
+      <div class="eq">\[ \sin\big(2\pi\cdot(ft - \varphi)\big) \]</div>
+      <p>Here \(f\) is the frequency, \(t\) is time and \(\varphi\) is the phase. The phase is counted in cycles: \(\varphi = 0.2\) shifts the wave by a fifth of a cycle, and \(2\pi\varphi\) is the same shift in radians.</p>
+      <p>He creates a sinusoid at 523 Hz with phase 0 (drawn in red) over the same 400 samples, so it can later sit on top of the signal. To see what the phase does he adds a second sinusoid (yellow) and changes only its phase:</p>
+      <ul>
+        <li>Same phase: the two waves lie exactly on top of each other.</li>
+        <li>\(\varphi = 0.2\): the yellow wave shifts to the right.</li>
+        <li>\(\varphi = 0.5\): opposite phase. Where the red wave has a peak, the yellow one has a dip, and vice versa.</li>
+        <li>As \(\varphi\) approaches 1 they realign, and at \(\varphi = 1\) they coincide again.</li>
+        <li>\(\varphi = 1.5\) gives the same wave as 0.5, and \(\varphi = 2\) the same as 0.</li>
+      </ul>
+      <p>Because the sine is periodic, any phase repeats one in \([0, 1)\), so the phase can be taken to lie between 0 and 1.</p>
+      <div class="code-cap">Notebook · two sinusoids with different phases</div>
+<pre class="codeblock"><code><span class="cm"># create a sinusoid</span>
+
+f = 523
+phase = 0
+phase2 = 0.2
+
+sin = 0.5 * np.sin(2*np.pi * (f * t - phase))
+sin2 = 0.5 * np.sin(2*np.pi * (f * t - phase2))
+
+plt.figure(figsize=(18, 8))
+plt.plot(t[10000:10400], sin[10000:10400], color="r")
+plt.plot(t[10000:10400], sin2[10000:10400], color="y")
+
+plt.xlabel("Time (s)")
+plt.ylabel("Amplitude")
+plt.show()</code></pre>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 640 234" role="img" aria-label="Three sine waves over two cycles. The wave with phase 0.2 is the phase-0 wave shifted right by 0.2 of a cycle. The wave with phase 0.5 is upside down relative to phase 0.">
+            <defs><marker id="asp04-ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah-acc" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <line class="d-rule" x1="60" y1="112" x2="596" y2="112"/>
+            <line class="d-rule" x1="60" y1="44" x2="60" y2="180"/>
+            <text class="d-al" x="52" y="58" text-anchor="end">1</text>
+            <text class="d-al" x="52" y="116" text-anchor="end">0</text>
+            <text class="d-al" x="52" y="174" text-anchor="end">−1</text>
+            <line class="d-rule" x1="190" y1="108" x2="190" y2="116"/><line class="d-rule" x1="320" y1="108" x2="320" y2="116"/><line class="d-rule" x1="450" y1="108" x2="450" y2="116"/><line class="d-rule" x1="580" y1="108" x2="580" y2="116"/>
+            <text class="d-al" x="190" y="196" text-anchor="middle">0.5</text>
+            <text class="d-al" x="320" y="196" text-anchor="middle">1</text>
+            <text class="d-al" x="450" y="196" text-anchor="middle">1.5</text>
+            <text class="d-al" x="580" y="196" text-anchor="middle">2 cycles</text>
+            <text class="d-al" x="602" y="116">f·t</text>
+            <path class="d-ln d-dash" d="M60.0 112.0 65.4 119.6 70.8 127.0 76.2 134.2 81.7 141.0 87.1 147.3 92.5 153.0 97.9 158.0 103.3 162.2 108.8 165.6 114.2 168.0 119.6 169.5 125.0 170.0 130.4 169.5 135.8 168.0 141.2 165.6 146.7 162.2 152.1 158.0 157.5 153.0 162.9 147.3 168.3 141.0 173.8 134.2 179.2 127.0 184.6 119.6 190.0 112.0 195.4 104.4 200.8 97.0 206.2 89.8 211.7 83.0 217.1 76.7 222.5 71.0 227.9 66.0 233.3 61.8 238.8 58.4 244.2 56.0 249.6 54.5 255.0 54.0 260.4 54.5 265.8 56.0 271.2 58.4 276.7 61.8 282.1 66.0 287.5 71.0 292.9 76.7 298.3 83.0 303.8 89.8 309.2 97.0 314.6 104.4 320.0 112.0 325.4 119.6 330.8 127.0 336.2 134.2 341.7 141.0 347.1 147.3 352.5 153.0 357.9 158.0 363.3 162.2 368.8 165.6 374.2 168.0 379.6 169.5 385.0 170.0 390.4 169.5 395.8 168.0 401.2 165.6 406.7 162.2 412.1 158.0 417.5 153.0 422.9 147.3 428.3 141.0 433.8 134.2 439.2 127.0 444.6 119.6 450.0 112.0 455.4 104.4 460.8 97.0 466.2 89.8 471.7 83.0 477.1 76.7 482.5 71.0 487.9 66.0 493.3 61.8 498.8 58.4 504.2 56.0 509.6 54.5 515.0 54.0 520.4 54.5 525.8 56.0 531.2 58.4 536.7 61.8 542.1 66.0 547.5 71.0 552.9 76.7 558.3 83.0 563.8 89.8 569.2 97.0 574.6 104.4 580.0 112.0" style="stroke: var(--muted)"/>
+            <path class="d-ln" d="M60.0 112.0 65.4 104.4 70.8 97.0 76.2 89.8 81.7 83.0 87.1 76.7 92.5 71.0 97.9 66.0 103.3 61.8 108.8 58.4 114.2 56.0 119.6 54.5 125.0 54.0 130.4 54.5 135.8 56.0 141.2 58.4 146.7 61.8 152.1 66.0 157.5 71.0 162.9 76.7 168.3 83.0 173.8 89.8 179.2 97.0 184.6 104.4 190.0 112.0 195.4 119.6 200.8 127.0 206.2 134.2 211.7 141.0 217.1 147.3 222.5 153.0 227.9 158.0 233.3 162.2 238.8 165.6 244.2 168.0 249.6 169.5 255.0 170.0 260.4 169.5 265.8 168.0 271.2 165.6 276.7 162.2 282.1 158.0 287.5 153.0 292.9 147.3 298.3 141.0 303.8 134.2 309.2 127.0 314.6 119.6 320.0 112.0 325.4 104.4 330.8 97.0 336.2 89.8 341.7 83.0 347.1 76.7 352.5 71.0 357.9 66.0 363.3 61.8 368.8 58.4 374.2 56.0 379.6 54.5 385.0 54.0 390.4 54.5 395.8 56.0 401.2 58.4 406.7 61.8 412.1 66.0 417.5 71.0 422.9 76.7 428.3 83.0 433.8 89.8 439.2 97.0 444.6 104.4 450.0 112.0 455.4 119.6 460.8 127.0 466.2 134.2 471.7 141.0 477.1 147.3 482.5 153.0 487.9 158.0 493.3 162.2 498.8 165.6 504.2 168.0 509.6 169.5 515.0 170.0 520.4 169.5 525.8 168.0 531.2 165.6 536.7 162.2 542.1 158.0 547.5 153.0 552.9 147.3 558.3 141.0 563.8 134.2 569.2 127.0 574.6 119.6 580.0 112.0" style="stroke-width:1.8"/>
+            <path class="d-ln-acc" d="M60.0 167.2 65.4 164.3 70.8 160.6 76.2 156.1 81.7 150.8 87.1 144.9 92.5 138.3 97.9 131.4 103.3 124.1 108.8 116.6 114.2 109.0 119.6 101.4 125.0 94.1 130.4 87.0 135.8 80.4 141.2 74.3 146.7 68.9 152.1 64.2 157.5 60.3 162.9 57.3 168.3 55.3 173.8 54.2 179.2 54.1 184.6 55.0 190.0 56.8 195.4 59.7 200.8 63.4 206.2 67.9 211.7 73.2 217.1 79.1 222.5 85.7 227.9 92.6 233.3 99.9 238.8 107.4 244.2 115.0 249.6 122.6 255.0 129.9 260.4 137.0 265.8 143.6 271.2 149.7 276.7 155.1 282.1 159.8 287.5 163.7 292.9 166.7 298.3 168.7 303.8 169.8 309.2 169.9 314.6 169.0 320.0 167.2 325.4 164.3 330.8 160.6 336.2 156.1 341.7 150.8 347.1 144.9 352.5 138.3 357.9 131.4 363.3 124.1 368.8 116.6 374.2 109.0 379.6 101.4 385.0 94.1 390.4 87.0 395.8 80.4 401.2 74.3 406.7 68.9 412.1 64.2 417.5 60.3 422.9 57.3 428.3 55.3 433.8 54.2 439.2 54.1 444.6 55.0 450.0 56.8 455.4 59.7 460.8 63.4 466.2 67.9 471.7 73.2 477.1 79.1 482.5 85.7 487.9 92.6 493.3 99.9 498.8 107.4 504.2 115.0 509.6 122.6 515.0 129.9 520.4 137.0 525.8 143.6 531.2 149.7 536.7 155.1 542.1 159.8 547.5 163.7 552.9 166.7 558.3 168.7 563.8 169.8 569.2 169.9 574.6 169.0 580.0 167.2"/>
+            <line class="d-ln-mut" x1="125" y1="54" x2="125" y2="36"/>
+            <line class="d-ln-mut" x1="177" y1="54" x2="177" y2="36"/>
+            <line class="d-ln-acc" x1="127" y1="38" x2="175" y2="38" marker-end="url(#asp04-ah2)" style="stroke-width:1.4"/>
+            <text class="d-s" x="185" y="34">shift of 0.2 cycle</text>
+            <line class="d-ln" x1="60" y1="220" x2="84" y2="220" style="stroke-width:1.8"/><text class="d-s" x="90" y="224">φ = 0</text>
+            <line class="d-ln-acc" x1="170" y1="220" x2="194" y2="220"/><text class="d-s" x="200" y="224">φ = 0.2</text>
+            <line class="d-ln d-dash" x1="290" y1="220" x2="314" y2="220" style="stroke: var(--muted)"/><text class="d-s" x="320" y="224">φ = 0.5, opposite phase</text>
+          </svg>
+        </div>
+        <figcaption><b>What the phase does to \(\sin(2\pi(ft-\varphi))\).</b> Increasing \(\varphi\) slides the wave to the right by \(\varphi\) cycles: the first peak moves from \(ft = 0.25\) to \(ft = 0.45\). At \(\varphi = 0.5\) the wave is upside down compared with \(\varphi = 0\), and at \(\varphi = 1\) it would be back where it started.</figcaption>
+      </figure>
+    </section>
+
+    <section id="similarity">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1104s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 18:24</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1231s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 20:31 multiply and fill</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1369s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 22:49 phase 0</a>
+        </div>
+        <h2>Similarity: multiply, then measure the area</h2>
+      </div>
+      <p>Now the comparison itself. He plots the zoomed piano signal together with a 523 Hz sinusoid in red. The two have cycles of about the same length, since 523 Hz is the signal's fundamental, but at phase 0 they are out of step. Raising the phase lines them up, and \(\varphi = 0.55\) gives a very good alignment (he had found that value beforehand).</p>
+      <p>There are many ways to measure how similar two functions are. He picks a simple and intuitive one:</p>
+      <ol class="algo">
+        <li class="algo-title">Similarity of a signal and a sinusoid</li>
+        <li>Multiply the two signals sample by sample, point by point.</li>
+        <li>Fill the area between the product and zero.</li>
+        <li>Add up the positive area and subtract the negative area. The result is the similarity.</li>
+      </ol>
+      <p>Why this works: where the signal and the sinusoid have the same sign (both positive or both negative), their product is positive. Where their signs differ, the product is negative. A sinusoid in step with the signal makes the product positive almost everywhere, and the net area is large.</p>
+      <div class="code-cap">Notebook · compare the signal and a sinusoid</div>
+<pre class="codeblock"><code><span class="cm"># compare signal and sinusoids</span>
+
+f = 523
+phase = 0.55
+
+sin = 0.1 * np.sin(2*np.pi * (f * t - phase))
+
+plt.figure(figsize=(18, 8))
+plt.plot(t[10000:10400], signal[10000:10400])
+plt.plot(t[10000:10400], sin[10000:10400], color="r")
+
+plt.fill_between(t[10000:10400], sin[10000:10400]*signal[10000:10400], color="y")
+
+plt.xlabel("Time (s)")
+plt.ylabel("Amplitude")
+plt.show()</code></pre>
+      <p>With \(\varphi = 0.55\) the yellow area is almost all positive: high similarity. Then he sets \(\varphi = 0\). Suddenly the area is all negative. The frequency and amplitude are the same, yet by this measure there is no similarity at all, so the phase matters as much as the frequency. At \(\varphi = 0.2\) the area is still mostly negative. At \(\varphi = 0.4\) it is a mixed bag of positive and negative areas: some similarity, far from perfect.</p>
+      <p class="note">Not in the video: the sinusoid's amplitude of 0.1 only makes it visible next to the quiet signal. Scaling the sinusoid scales every area by the same factor, so it does not change which phase wins.</p>
+
+      <figure id="sim-fig">
+        <div class="controls">
+          <label for="sim-f">Sinusoid frequency</label>
+          <input type="range" id="sim-f" min="50" max="2500" step="1" value="523">
+          <output id="sim-f-out" for="sim-f">523 Hz</output>
+          <label for="sim-p">Phase φ</label>
+          <input type="range" id="sim-p" min="0" max="0.99" step="0.01" value="0">
+          <output id="sim-p-out" for="sim-p">0.00</output>
+          <button class="btn" id="sim-opt" type="button">Optimize the phase</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Area: positive − negative</span><span class="v mine" id="sim-area">–</span></div>
+          <div><span class="k">Best phase φ_f</span><span class="v" id="sim-best">–</span></div>
+          <div><span class="k">Magnitude d_f (largest area)</span><span class="v" id="sim-mag">–</span></div>
+        </div>
+        <div class="status" id="sim-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="sim-svg" viewBox="0 0 640 476" role="img" aria-label="Three panels. Top: a synthetic piano-like signal and a test sinusoid. Middle: their product, with positive area and negative area shaded differently. Bottom: the largest area at every frequency from 0 to 2500 hertz, with peaks at 523 hertz and its multiples, and a marker at the chosen frequency."></svg></div>
+        <figcaption><b>Synthetic signal</b> generated for these notes: 400 samples at 22 050 Hz of a 523 Hz tone with harmonics at 2, 3 and 4 times the fundamental (amplitudes 1, 0.5, 0.25 and 0.12) plus a little noise. Areas are in amplitude × milliseconds. Move the phase and watch the shaded area change sign; then try a frequency between the harmonics, where no phase gives much area. The bottom panel repeats the measurement at every frequency, each at its best phase, which is exactly the recipe of the next section.</figcaption>
+      </figure>
+    </section>
+
+    <section id="steps">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1464s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 24:24</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1629s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 27:09 the formulas</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1824s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 30:24 continuous</a>
+        </div>
+        <h2>The Fourier transform, step by step</h2>
+      </div>
+      <p>That comparison is all it takes to go from the time domain to the frequency domain:</p>
+      <ol class="algo">
+        <li class="algo-title">Fourier transform, the intuitive version</li>
+        <li>Choose a frequency \(f\) and create a sine wave at that frequency.</li>
+        <li>Optimize the phase: find the \(\varphi\) that gives the maximum similarity, the largest area.</li>
+        <li>Calculate the magnitude: the positive area of the product minus its negative area, at that phase.</li>
+        <li>Move on to the next frequency and repeat, for all possible frequencies in \(\mathbb{R}\).</li>
+      </ol>
+      <p>Frequencies with a high magnitude are the important components of the signal. Back in the notebook he plots the spectrum again (a repeat of the earlier cell, not shown here). The good alignment of the 523 Hz sinusoid with the piano note (at \(\varphi = 0.55\)) is exactly what the peak at 523 Hz in the spectrum reports: high similarity between the signal and the pure tone at 523 Hz.</p>
+
+      <h3>The same in formulas <a class="ts" style="vertical-align: 3px; margin-left: 6px;" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1629s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>27:09</a></h3>
+      <div class="result">
+        <span class="lbl">Phase and magnitude at frequency f (V10 slides)</span>
+        \[ \varphi_f = \operatorname*{arg\,max}_{\varphi\in[0,1)} \left( \int s(t)\cdot\sin\big(2\pi\cdot(ft-\varphi)\big)\,dt \right) \]
+        \[ d_f = \max_{\varphi\in[0,1)} \left( \int s(t)\cdot\sin\big(2\pi\cdot(ft-\varphi)\big)\,dt \right) \]
+      </div>
+      <p>He tells viewers not to be scared of the first equation and reads it from the inside out:</p>
+      <ul>
+        <li>\(s(t)\cdot\sin(2\pi(ft-\varphi))\) multiplies the original signal \(s(t)\) by the sinusoid.</li>
+        <li>The integral over time computes the area: positive area minus negative area, across the whole signal. No calculus is needed beyond that picture.</li>
+        <li>The argmax picks the phase in \([0, 1)\) that maximizes the area, which is what he did by hand when tweaking the phase in the notebook.</li>
+      </ul>
+      <p>The magnitude formula is the same except for its last step. It takes the maximum area itself, instead of the phase that produces it. In practice, once \(\varphi_f\) is known, plug it in.</p>
+      <p>Both formulas assume time is continuous, \(t \in \mathbb{R}\), and so is frequency, \(f \in \mathbb{R}\). Computers cannot use continuous representations, so the code above samples the signal and works with a discrete version (continuous versus discrete signals are covered in <a href="asp-02.html">Part 2</a>). The next two videos stay with the continuous Fourier transform. The discrete Fourier transform, with slightly different maths, is what an algorithm actually computes, and it comes in <a href="asp-05.html">Part 5</a>.</p>
+    </section>
+
+    <section id="reconstruct">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1920s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 32:00</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=2016s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 33:36 additive synthesis</a>
+        </div>
+        <h2>Going back: the inverse Fourier transform</h2>
+      </div>
+      <p>Can we make the round trip, from the frequency domain back to the time domain? In the prism picture, that means sending the colour bands back through the prism and getting the white beam. The answer is yes. To reconstruct a signal:</p>
+      <ul>
+        <li>Superimpose the sinusoids, one for each frequency component that was extracted.</li>
+        <li>Weight each one by its relative magnitude, so components with a high magnitude have more impact on the result.</li>
+        <li>Give each one its relative phase, the one that was extracted.</li>
+      </ul>
+      <p>The original signal and its Fourier transform hold the same information, so we can move between time and frequency as often as we please. Going from the frequency domain back to the time domain is the <dfn>inverse Fourier transform</dfn>.</p>
+      <p><dfn>Additive synthesis</dfn> is a similar idea, though not the same. Additive synthesizers combine sinusoids by adding them up to create complex sounds. He demonstrates on an additive-synthesis website: it starts with a pure C4 at about 261 Hz, and as he switches on its overtones, 523 Hz (the C5 of the piano note) and higher ones, the waveform changes shape.</p>
+      <p>The repository's notebook ends with a cell that does the same in code. The video does not run it, but V12 reuses exactly this signal: three pure tones at 1, 2 and 3 Hz add up to one complex wave.</p>
+      <div class="code-cap">Notebook · superimposing pure tones (last cell; not run in the video)</div>
+<pre class="codeblock"><code><span class="cm"># superimposing pure tones</span>
+f = 1
+t = np.linspace(0, 10, 10000)
+
+sin = np.sin(2*np.pi * (f * t))
+sin2 = np.sin(2*np.pi * (2*f * t))
+sin3 = np.sin(2*np.pi * (3*f * t))
+
+sum_signal = sin + sin2 + sin3
+
+plt.figure(figsize=(15, 10))
+
+plt.subplot(4, 1, 1)
+plt.plot(t, sum_signal, color="r")
+<span class="cm"># subplots 2 to 4 plot sin, sin2 and sin3 the same way</span>
+plt.show()</code></pre>
+      <p>To go into the real maths, he needs complex numbers. They turn out to be very handy for representing everything above.</p>
+    </section>
+
+    <!-- ============ V11 ============ -->
+    <section id="why-complex">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=64s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 1:04</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=193s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 3:13 where they come from</a>
+        </div>
+        <h2>Why complex numbers?</h2>
+      </div>
+      <p>For each pure tone it finds, the Fourier transform gives two parameters, a magnitude and a phase. The magnitude is a real number, and to look only at the magnitude spectrum of a sound we would not need complex numbers at all. To understand the full transform we have to keep the phase too, and real numbers give no compact way to handle both parameters at once. Complex numbers do exactly that.</p>
+      <p>For a long time, mathematicians could not deal with a simple thing: the square root of a negative number, such as \(\sqrt{-1}\). No real number squares to a negative one. Their creative way out was to make one up, the <dfn>imaginary unit</dfn> \(i\), whose defining property is</p>
+      <div class="eq">\[ i^2 = -1 \]</div>
+      <p>The name shows how invented it felt, and in a sense it is. Yet complex numbers work for real, and signal processing uses them everywhere.</p>
+    </section>
+
+    <section id="plane">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=290s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 4:50</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=324s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 5:24 the complex plane</a>
+        </div>
+        <h2>Complex numbers and the complex plane</h2>
+      </div>
+      <p>A generic complex number is</p>
+      <div class="eq">\[ c = a + ib, \qquad a, b \in \mathbb{R} \]</div>
+      <p>\(a\) is the <dfn>real part</dfn> and \(b\) the <dfn>imaginary part</dfn>. Mathematicians like to visualize, so they treat the two parts as two separate axes and put complex numbers on a plane. In the <dfn>complex plane</dfn> the x-axis is the real axis and the y-axis the imaginary axis. A complex number becomes a point, with \(a\) and \(b\) as its Cartesian coordinates.</p>
+      <p>For \(3 + 2i\), go 3 along the real axis and 2 up the imaginary axis. For \(-1 + 4i\), go 1 to the left and 4 up. Both are in the left panel of the figure in the next section.</p>
+    </section>
+
+    <section id="polar">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=415s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 6:55</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=509s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 8:29 the distance</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=610s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 10:10 the angle</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=742s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 12:22 polar form</a>
+        </div>
+        <h2>Polar coordinates</h2>
+      </div>
+      <p>The same point can be described by two other parameters, and this <dfn>polar</dfn> description is the one that helps with audio:</p>
+      <ul>
+        <li>\(|c|\), the <dfn>absolute value</dfn> of \(c\): its distance from the origin.</li>
+        <li>\(\gamma\), the angle between the positive real axis and the line that connects the origin with the number.</li>
+      </ul>
+      <p>Both come from the right-angled triangle with horizontal side \(a\), vertical side \(b\) and hypotenuse \(|c|\). The Pythagorean theorem gives the distance:</p>
+      <div class="eq">\[ |c|^2 = a^2 + b^2 \quad\Longrightarrow\quad |c| = \sqrt{a^2 + b^2} \]</div>
+      <p>For the angle, basic trigonometry gives \(\cos\gamma = a/|c|\) and \(\sin\gamma = b/|c|\). Dividing the sine by the cosine cancels \(|c|\), and sine over cosine is the tangent. The inverse of the tangent, the arctangent, then gives \(\gamma\):</p>
+      <div class="eq">\[ \frac{\sin\gamma}{\cos\gamma} = \tan\gamma = \frac{b}{a} \quad\Longrightarrow\quad \gamma = \arctan\!\left(\frac{b}{a}\right) \]</div>
+      <p>Now the other direction. The same triangle gives \(a = |c|\cos\gamma\) and \(b = |c|\sin\gamma\). Substituting both into \(c = a + ib\) removes the Cartesian coordinates:</p>
+      <div class="result">
+        <span class="lbl">Complex number in polar coordinates</span>
+        \[ c = |c|\cdot\big(\cos\gamma + i\sin\gamma\big) \]
+      </div>
+      <p class="callout">Not in the video: \(\arctan(b/a)\) only returns angles between −90° and 90°, so it gives the right \(\gamma\) only when \(a &gt; 0\). For \(-1 + 4i\) it returns −76°, but the point lies up and to the left, at \(\gamma \approx 104°\). In code, use the two-argument version: <code>np.angle(c)</code> or <code>np.arctan2(b, a)</code>.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 660 300" role="img" aria-label="Left: the complex plane with the points 3 plus 2i and minus 1 plus 4i. Right: the point 3 plus 2i joined to the origin; the horizontal side a equals 3, the vertical side b equals 2, the hypotenuse is the absolute value of c, and gamma is the angle at the origin.">
+            <text class="d-h" x="20" y="22">Cartesian: c = a + ib</text>
+            <line class="d-rule" x1="20" y1="190" x2="260" y2="190"/><line class="d-rule" x1="20" y1="150" x2="260" y2="150"/><line class="d-rule" x1="20" y1="110" x2="260" y2="110"/><line class="d-rule" x1="20" y1="70" x2="260" y2="70"/><line class="d-rule" x1="20" y1="270" x2="260" y2="270"/>
+            <line class="d-rule" x1="20" y1="50" x2="20" y2="270"/><line class="d-rule" x1="60" y1="50" x2="60" y2="270"/><line class="d-rule" x1="140" y1="50" x2="140" y2="270"/><line class="d-rule" x1="180" y1="50" x2="180" y2="270"/><line class="d-rule" x1="220" y1="50" x2="220" y2="270"/><line class="d-rule" x1="260" y1="50" x2="260" y2="270"/>
+            <line class="d-ln" x1="14" y1="230" x2="272" y2="230"/>
+            <line class="d-ln" x1="100" y1="276" x2="100" y2="44"/>
+            <text class="d-al" x="276" y="234">Re</text>
+            <text class="d-al" x="106" y="46">Im</text>
+            <text class="d-al" x="20" y="246" text-anchor="middle">−2</text><text class="d-al" x="60" y="246" text-anchor="middle">−1</text><text class="d-al" x="140" y="246" text-anchor="middle">1</text><text class="d-al" x="180" y="246" text-anchor="middle">2</text><text class="d-al" x="220" y="246" text-anchor="middle">3</text><text class="d-al" x="260" y="246" text-anchor="middle">4</text>
+            <text class="d-al" x="94" y="194" text-anchor="end">i</text><text class="d-al" x="94" y="154" text-anchor="end">2i</text><text class="d-al" x="94" y="114" text-anchor="end">3i</text><text class="d-al" x="94" y="74" text-anchor="end">4i</text>
+            <path class="d-ln-acc d-dash" d="M220 230 V150 H100" style="stroke-width:1.2"/>
+            <path class="d-ln-acc d-dash" d="M60 230 V70" style="stroke-width:1.2"/>
+            <circle class="pt-tree" cx="220" cy="150" r="5"/>
+            <circle class="pt-tree" cx="60" cy="70" r="5"/>
+            <text class="d-t" x="228" y="142">3 + 2i</text>
+            <text class="d-t" x="60" y="60" text-anchor="middle">−1 + 4i</text>
+
+            <line class="d-rule" x1="320" y1="10" x2="320" y2="290"/>
+
+            <text class="d-h" x="340" y="22">Polar: distance |c| and angle γ</text>
+            <text class="d-s" x="400" y="62">|c| = √(a² + b²) = √13 ≈ 3.61</text>
+            <text class="d-s" x="400" y="82">γ = arctan(b / a) = arctan(2/3) ≈ 33.7°</text>
+            <line class="d-ln" x1="360" y1="230" x2="640" y2="230"/>
+            <line class="d-ln" x1="380" y1="252" x2="380" y2="110"/>
+            <text class="d-al" x="644" y="234">Re</text>
+            <text class="d-al" x="386" y="116">Im</text>
+            <line class="d-ln" x1="380" y1="230" x2="500" y2="230" style="stroke-width:3"/>
+            <line class="d-ln" x1="500" y1="230" x2="500" y2="150" style="stroke-width:3"/>
+            <line class="d-ln-acc" x1="380" y1="230" x2="500" y2="150" style="stroke-width:2.6"/>
+            <path class="d-ln" d="M490 230 V220 H500" style="stroke-width:1"/>
+            <path class="d-ln-acc" d="M410 230 A30 30 0 0 0 405 213.4" style="stroke-width:1.4"/>
+            <circle class="pt-tree" cx="500" cy="150" r="5"/>
+            <text class="d-t" x="508" y="146">c = 3 + 2i</text>
+            <text class="d-s" x="440" y="248" text-anchor="middle">a = |c| cos γ = 3</text>
+            <text class="d-s" x="508" y="194">b = |c| sin γ = 2</text>
+            <text class="d-t" x="436" y="184" text-anchor="end" style="fill: var(--accent)">|c|</text>
+            <text class="d-s" x="416" y="224">γ</text>
+          </svg>
+        </div>
+        <figcaption><b>Two ways to locate the same number.</b> Cartesian coordinates give the real and imaginary parts directly. Polar coordinates give the distance from the origin and the angle from the positive real axis. For \(3 + 2i\), \(|c| = \sqrt{13} \approx 3.61\) and \(\gamma \approx 33.7°\) (0.588 rad).</figcaption>
+      </figure>
+
+      <p>Why go through this mathematical gymnastics? He gives a hint of the mapping to the Fourier transform without spelling it out yet <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=805s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>13:25</a>. The polar form is built from cosines and sines, close to the sine waves of the transform. And for each pure tone the transform yields two values, a magnitude and a phase, just as the polar form has an absolute value and an angle. The magnitude will map onto \(|c|\) and the phase onto \(\gamma\).</p>
+    </section>
+
+    <section id="euler">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=902s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 15:02</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=996s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 16:36 Euler's identity</a>
+        </div>
+        <h2>Euler's formula and Euler's identity</h2>
+      </div>
+      <div class="result">
+        <span class="lbl">Euler's formula</span>
+        \[ e^{i\gamma} = \cos\gamma + i\sin\gamma \]
+      </div>
+      <p>\(e\) is the base of the natural logarithm. Plotted in the complex plane, \(e^{i\gamma}\) traces the <dfn>unit circle</dfn>, the circle of radius 1 around the origin, and it does so counterclockwise as the angle \(\gamma\) increases.</p>
+      <p>Before using the formula he takes a detour to one of the jewels of mathematics, <dfn>Euler's identity</dfn>:</p>
+      <div class="eq">\[ e^{i\pi} + 1 = 0 \]</div>
+      <p>Mathematicians, physicists and engineers call it perfect because it contains the fundamental elements of mathematics: 0, 1, \(\pi\), the imaginary unit \(i\) and \(e\). For it to hold, \(e^{i\pi}\) must equal −1. Euler's formula confirms it:</p>
+      <div class="eq">\[ e^{i\pi} = \cos\pi + i\sin\pi = -1 + i\cdot 0 = -1 \]</div>
+      <p>It checks out visually as well. On the unit circle, \(\gamma = \pi\) is the point resting on the negative real axis, which is −1. The formula is named after Leonhard Euler, whom he calls one of the most brilliant mathematicians ever to live.</p>
+    </section>
+
+    <section id="polar-euler">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=1130s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 18:50</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=1268s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 21:08 direction</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=1334s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 22:14 distance</a>
+        </div>
+        <h2>Polar coordinates 2.0: \(c = |c|\cdot e^{i\gamma}\)</h2>
+      </div>
+      <p>Put the polar form next to Euler's formula. The bracket \(\cos\gamma + i\sin\gamma\) in \(c = |c|(\cos\gamma + i\sin\gamma)\) is exactly \(e^{i\gamma}\), so it can be replaced by the exponential:</p>
+      <div class="result">
+        <span class="lbl">Polar form with Euler's formula</span>
+        \[ c = |c|\cdot e^{i\gamma} \]
+      </div>
+      <p>This is a very compact way to represent a complex number. He suggests visualizing formulas like this one instead of memorizing them, and shows what each of the two factors contributes:</p>
+      <ul>
+        <li>\(e^{i\gamma}\) gives the <b>direction</b> of the number in the complex plane, as a point on the unit circle. \(\gamma = \pi/4\) points at 45°. \(\gamma = \pi\) points along the negative real axis. \(\gamma = -\pi/2\) points straight down, where \(e^{-i\pi/2} = -i\).</li>
+        <li>\(|c|\) acts as a scalar on the <b>distance from the origin</b>, along that same direction. With \(|c| = 1\) the number stays on the unit circle. \(|c| = 2\) doubles the distance and \(|c| = 0.5\) halves it.</li>
+      </ul>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 660 310" role="img" aria-label="Left: the unit circle with three directions marked: gamma equals pi over 4 at 45 degrees, gamma equals pi at minus 1, and gamma equals minus pi over 2 at minus i, with an arrow showing counterclockwise motion as gamma grows. Right: the same 45 degree direction with points at distance 0.5, 1 and 2 from the origin.">
+            <defs><marker id="asp04-ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <text class="d-h" x="20" y="22">Direction: e<tspan dy="-6" style="font-size:10px">iγ</tspan><tspan dy="6"> on the unit circle</tspan></text>
+            <line class="d-rule" x1="56" y1="160" x2="272" y2="160"/>
+            <line class="d-rule" x1="160" y1="270" x2="160" y2="50"/>
+            <text class="d-al" x="268" y="152" text-anchor="end">Re</text>
+            <text class="d-al" x="166" y="56">Im</text>
+            <circle class="d-ln" cx="160" cy="160" r="80"/>
+            <text class="d-al" x="244" y="174">1</text>
+            <text class="d-al" x="152" y="74" text-anchor="end">i</text>
+            <path class="d-ln" d="M256.5 143 A98 98 0 0 0 209 75.1" marker-end="url(#asp04-ah4)"/>
+            <line class="d-ln-acc" x1="160" y1="160" x2="216.6" y2="103.4"/>
+            <line class="d-ln-acc" x1="160" y1="160" x2="80" y2="160"/>
+            <line class="d-ln-acc" x1="160" y1="160" x2="160" y2="240"/>
+            <circle class="pt-tree" cx="216.6" cy="103.4" r="5"/>
+            <circle class="pt-tree" cx="80" cy="160" r="5"/>
+            <circle class="pt-tree" cx="160" cy="240" r="5"/>
+            <text class="d-s" x="198" y="92" text-anchor="end">γ = π/4</text>
+            <text class="d-s" x="74" y="148" text-anchor="end">γ = π: −1</text>
+            <text class="d-s" x="168" y="258">γ = −π/2: −i</text>
+            <text class="d-s" x="20" y="296">As γ grows, e<tspan dy="-5" style="font-size:9px">iγ</tspan><tspan dy="5"> walks round the circle counterclockwise.</tspan></text>
+
+            <line class="d-rule" x1="330" y1="10" x2="330" y2="300"/>
+
+            <text class="d-h" x="350" y="22">Distance: |c| scales along it</text>
+            <line class="d-rule" x1="370" y1="220" x2="640" y2="220"/>
+            <line class="d-rule" x1="450" y1="280" x2="450" y2="50"/>
+            <text class="d-al" x="636" y="212" text-anchor="end">Re</text>
+            <text class="d-al" x="456" y="56">Im</text>
+            <circle class="d-ln-mut d-dash" cx="450" cy="220" r="64"/>
+            <line class="d-ln-acc" x1="450" y1="220" x2="540.5" y2="129.5"/>
+            <circle class="pt-plain" cx="472.6" cy="197.4" r="4.5"/>
+            <circle class="pt-tree" cx="495.3" cy="174.7" r="5"/>
+            <circle class="pt-plain" cx="540.5" cy="129.5" r="4.5"/>
+            <text class="d-s" x="482" y="208">|c| = 0.5</text>
+            <text class="d-s" x="505" y="186">|c| = 1, on the unit circle</text>
+            <text class="d-s" x="550" y="140">|c| = 2</text>
+            <text class="d-s" x="350" y="296">Same direction γ = π/4; only the distance changes.</text>
+          </svg>
+        </div>
+        <figcaption><b>The two factors of \(c = |c|\,e^{i\gamma}\).</b> The exponential fixes the direction, a point on the unit circle. The absolute value stretches or shrinks the distance from the origin without changing the direction. These are the slides' examples: \(\gamma = \pi/4, \pi, -\pi/2\) and \(|c| = 1, 2, 0.5\).</figcaption>
+      </figure>
+      <p>The next video uses exactly this picture <a class="ts" style="margin-left:4px" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=1427s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>23:47</a>. The absolute value \(|c|\) will carry the magnitude of a Fourier component, and the angle \(\gamma\) in the exponential will carry its phase.</p>
+    </section>
+
+    <!-- ============ V12 ============ -->
+    <section id="coefficient">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=32s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 0:32</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=224s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 3:44 the coefficient</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=476s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 7:56 clockwise</a>
+        </div>
+        <h2>Magnitude and phase in one complex number</h2>
+      </div>
+      <p>V12 builds on the two previous videos. From V10: for each frequency \(f\) the transform extracts a phase \(\varphi_f\) and a magnitude \(d_f\), and the magnitude tells us how much of that pure tone is in the original signal. From V11: a complex number in polar form, \(c = |c|\,e^{i\gamma}\).</p>
+      <p>The intuition: use the magnitude and the phase as the polar coordinates of a complex number. Then both coefficients are encoded in a single complex number, the <dfn>complex Fourier transform coefficient</dfn>. There is one for each frequency the signal is decomposed into.</p>
+      <div class="result">
+        <span class="lbl">Complex Fourier coefficient for frequency f</span>
+        \[ c_f = \frac{d_f}{\sqrt2}\cdot e^{-i2\pi\varphi_f} \]
+      </div>
+      <p>Matching it with \(c = |c|\,e^{i\gamma}\):</p>
+      <ul>
+        <li>\(|c_f| = d_f/\sqrt2\). The distance from the origin is the magnitude divided by \(\sqrt2\). The \(\sqrt2\) is there for normalization reasons he does not go into; it only divides by a constant, so it does not matter much.</li>
+        <li>\(\gamma = -2\pi\varphi_f\). The angle is the phase times \(2\pi\), with a minus sign.</li>
+      </ul>
+      <p>Since the phase runs over \([0, 1)\), the angle covers the whole circle. The minus sign sets the direction of travel. In V11, a complex number rotated counterclockwise as \(\gamma\) grew. Here, as the phase increases, \(c_f\) rotates <b>clockwise</b>.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 620 300" role="img" aria-label="The complex plane with a circle of radius d_f over root 2. The coefficient c_f sits on it at angle gamma below the positive real axis, measured clockwise. Marks on the circle show phase 0 on the positive real axis, 0.25 at the bottom, 0.5 on the left and 0.75 at the top. A curved arrow shows that c_f moves clockwise as the phase increases.">
+            <defs><marker id="asp04-ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <text class="d-h" x="20" y="22">One complex number per frequency</text>
+            <line class="d-rule" x1="70" y1="150" x2="340" y2="150"/>
+            <line class="d-rule" x1="200" y1="272" x2="200" y2="36"/>
+            <text class="d-al" x="340" y="142" text-anchor="end">Re</text>
+            <text class="d-al" x="192" y="42" text-anchor="end">Im</text>
+            <circle class="d-ln-mut d-dash" cx="200" cy="150" r="100"/>
+            <circle class="pt-no" cx="300" cy="150" r="3.5"/><text class="d-s" x="306" y="166">φ = 0</text>
+            <circle class="pt-no" cx="200" cy="250" r="3.5"/><text class="d-s" x="192" y="268" text-anchor="end">φ = 0.25</text>
+            <circle class="pt-no" cx="100" cy="150" r="3.5"/><text class="d-s" x="94" y="142" text-anchor="end">φ = 0.5</text>
+            <circle class="pt-no" cx="200" cy="50" r="3.5"/><text class="d-s" x="212" y="38">φ = 0.75</text>
+            <line class="d-ln-acc" x1="200" y1="150" x2="258.8" y2="230.9" style="stroke-width:2.4"/>
+            <path class="d-ln-acc" d="M234 150 A34 34 0 0 1 220 177.5" style="stroke-width:1.4"/>
+            <text class="d-s" x="240" y="174" style="fill: var(--accent)">γ</text>
+            <circle class="pt-tree" cx="258.8" cy="230.9" r="5.5"/>
+            <text class="d-t" x="268" y="230">c<tspan dy="4" style="font-size:10px">f</tspan></text>
+            <text class="d-s" x="236" y="214" text-anchor="end">|c<tspan dy="3" style="font-size:9px">f</tspan><tspan dy="-3">|</tspan></text>
+            <path class="d-ln" d="M310.9 190.4 A118 118 0 0 1 240.4 260.9" marker-end="url(#asp04-ah5)"/>
+            <text class="d-s" x="300" y="248">phase grows:</text>
+            <text class="d-s" x="300" y="262">clockwise</text>
+            <text class="d-s" x="380" y="76">c<tspan dy="3" style="font-size:9px">f</tspan><tspan dy="-3"> = (d</tspan><tspan dy="3" style="font-size:9px">f</tspan><tspan dy="-3"> / √2) · e</tspan><tspan dy="-6" style="font-size:9px">−i2πφ</tspan><tspan dy="6">, here φ = 0.15</tspan></text>
+            <text class="d-s" x="380" y="104">distance from 0: |c<tspan dy="3" style="font-size:9px">f</tspan><tspan dy="-3">| = d</tspan><tspan dy="3" style="font-size:9px">f</tspan><tspan dy="-3"> / √2</tspan></text>
+            <text class="d-s" x="380" y="126">angle: γ = −2πφ = −54°</text>
+            <text class="d-s" x="380" y="148">φ in [0, 1) covers the whole circle</text>
+          </svg>
+        </div>
+        <figcaption><b>Where the coefficient sits.</b> The magnitude sets the radius of the circle and the phase sets the position on it. Because of the minus sign in \(e^{-i2\pi\varphi_f}\), phase 0.25 is at the bottom and the coefficient moves clockwise as the phase grows. The example uses \(\varphi_f = 0.15\), so \(\gamma = -0.3\pi\), about −54°.</figcaption>
+      </figure>
+    </section>
+
+    <section id="complex-ft">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=512s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 8:32</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=763s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 12:43 definition</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=831s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 13:51 the pure tone</a>
+        </div>
+        <h2>The complex Fourier transform</h2>
+      </div>
+      <p>Start from a continuous audio signal, the function \(g(t)\). It takes a real number, the time, and returns another real number, the amplitude (sound pressure, intensity) at that time. Its plot is the familiar waveform.</p>
+      <div class="eq">\[ g:\ \mathbb{R} \to \mathbb{R} \]</div>
+      <p>The complex Fourier transform, written \(\hat g\) ("g hat"), is in stark contrast. It takes a real number, a frequency in hertz, and returns a complex number, the Fourier transform coefficient for that frequency:</p>
+      <div class="eq">\[ \hat g(f) = c_f, \qquad \hat g:\ \mathbb{R} \to \mathbb{C} \]</div>
+      <p>So the output for a frequency \(f_1\) is a point in the complex plane, the output for \(f_2\) another point, for \(f_3\) another. Because the transform produces two parameters per frequency, packaging them as a complex number lets us see both at once as a single point. Mathematically, the coefficient is</p>
+      <div class="result">
+        <span class="lbl">Complex Fourier transform</span>
+        \[ \hat g(f) = \int g(t)\cdot e^{-i2\pi ft}\,dt \]
+      </div>
+      <p>It looks scary, so he takes it apart:</p>
+      <ul>
+        <li>\(e^{-i2\pi ft}\) is the <dfn>pure tone</dfn>, a sinusoid written as a complex number. As \(t\) increases it traces the unit circle, clockwise because of the minus sign. The frequency sets the speed: at \(f = 1\) Hz one full circle takes 1 second; at 2 Hz it takes half a second, because the period is \(1/f\). Using many different frequencies for this tone is how the transform decomposes \(g(t)\).</li>
+        <li>\(g(t)\) is the signal being decomposed.</li>
+        <li>The product of the two, and the integral, are easiest to grasp visually. That is what the notebook is for.</li>
+      </ul>
+    </section>
+
+    <section id="winding">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=965s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 16:05</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1070s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 17:50 the product</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1199s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 19:59 1.1 Hz</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1299s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 21:39 2 and 3 Hz</a>
+        </div>
+        <h2>Wrapping the signal around the circle</h2>
+      </div>
+      <p>The notebook uses a custom signal so the transform can be shown visually: a sine at a fundamental frequency plus two more at double and triple that frequency. He does not go through the helper functions line by line; here they are with a short note on each.</p>
+      <div class="code-cap">Notebook · Defining the Fourier Transform Using Complex Numbers.ipynb: helpers</div>
+<pre class="codeblock"><code><span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+<span class="kw">def</span> create_signal(frequency, time):
+    sin = np.sin(2 * np.pi * (frequency * time))
+    sin2 = np.sin(2 * np.pi * (2 * frequency * time))
+    sin3 = np.sin(2 * np.pi * (3 * frequency * time))
+
+    <span class="kw">return</span> sin + sin2 + sin3
+
+<span class="kw">def</span> calculate_centre_of_gravity(mult_signal):
+    x_centre = np.mean([x.real <span class="kw">for</span> x <span class="kw">in</span> mult_signal])
+    y_centre = np.mean([x.imag <span class="kw">for</span> x <span class="kw">in</span> mult_signal])
+    <span class="kw">return</span> x_centre, y_centre
+
+<span class="kw">def</span> calculate_sum(mult_signal):
+    x_sum = np.sum([x.real <span class="kw">for</span> x <span class="kw">in</span> mult_signal])
+    y_sum = np.sum([x.imag <span class="kw">for</span> x <span class="kw">in</span> mult_signal])
+    <span class="kw">return</span> x_sum, y_sum
+
+<span class="kw">def</span> create_pure_tone(frequency, time):
+    angle = -2 * np.pi * frequency * time
+    <span class="kw">return</span> np.cos(angle) + 1j * np.sin(angle)</code></pre>
+      <p><code>create_signal</code> is the sum of three sines at \(f\), \(2f\) and \(3f\). <code>create_pure_tone</code> builds \(e^{-i2\pi ft}\) through Euler's formula: the cosine of the angle plus <code>1j</code> (Python's imaginary unit) times its sine. The two <code>calculate_</code> functions take the mean and the sum of the real parts and of the imaginary parts; they are used in the next section.</p>
+      <div class="code-cap">Notebook · plot the product in the complex plane</div>
+<pre class="codeblock"><code><span class="kw">def</span> plot_fourier_transform(pure_tone_frequency,
+                           signal_frequency,
+                           time,
+                           plot_centre_of_gravity=False,
+                           plot_sum=False):
+
+    <span class="cm"># create sinusoid and signal</span>
+    pure_tone = create_pure_tone(pure_tone_frequency, time)
+    signal = create_signal(signal_frequency, time)
+
+    <span class="cm"># multiply pure tone and signal</span>
+    mult_signal = pure_tone * signal
+
+    X = [x.real <span class="kw">for</span> x <span class="kw">in</span> mult_signal]
+    Y = [x.imag <span class="kw">for</span> x <span class="kw">in</span> mult_signal]
+
+    plt.figure(figsize=(15, 10))
+    plt.plot(X, Y, 'o')
+
+    <span class="cm"># calculate and plot centre of gravity</span>
+    <span class="kw">if</span> plot_centre_of_gravity:
+        centre_of_gravity = calculate_centre_of_gravity(mult_signal)
+        plt.plot([centre_of_gravity[0]], [centre_of_gravity[1]], marker='o', markersize=10, color="red")
+
+    <span class="cm"># calculate and plot sum</span>
+    <span class="kw">if</span> plot_sum:
+        integral = calculate_sum(mult_signal)
+        plt.plot([integral[0]], [integral[1]], marker='o', markersize=10, color="green")
+
+    <span class="cm"># set origin axes</span>
+    ax = plt.gca()
+    ax.grid(True)
+    ax.spines['left'].set_position('zero')
+    ax.spines['right'].set_color('none')
+    ax.spines['bottom'].set_position('zero')
+    ax.spines['top'].set_color('none')
+
+    <span class="kw">if</span> <span class="kw">not</span> plot_sum:
+        plt.xlim(-3, 3)
+        plt.ylim(-3, 3)
+
+    plt.show()</code></pre>
+      <p>The function multiplies the pure tone by the signal and plots every product as a point: real part across, imaginary part up, with the axes crossing at the origin. Before the wrapping, he plots the signal itself over 10 seconds in 10 000 steps: intensity against time.</p>
+      <div class="code-cap">Notebook · plot the signal</div>
+<pre class="codeblock"><code><span class="kw">def</span> plot_signal(signal, time):
+    plt.figure(figsize=(15, 10))
+    plt.plot(signal, time)
+    plt.xlabel("Time")
+    plt.ylabel("Intensity")
+    plt.show()
+
+time = np.linspace(0, 10, 10000)
+signal = create_signal(frequency=1, time=time)
+plot_signal(time, signal)</code></pre>
+      <p class="note">The parameter names of <code>plot_signal</code> are swapped, and so is the call, so time still ends up on the x-axis.</p>
+      <p>Now the product \(g(t)\cdot e^{-i2\pi ft}\). He passes a pure tone of 1 Hz, a signal frequency of 1 Hz, and 10 seconds of time in 1000 steps. The result is a neat closed shape in the complex plane: the signal has been <b>wrapped around the origin</b>. Then he changes the pure tone's frequency:</p>
+      <div class="code-cap">Video · the calls he makes (reconstructed from the video)</div>
+<pre class="codeblock"><code>time = np.linspace(0, 10, 1000)          <span class="cm"># 10 s in 1000 steps</span>
+plot_fourier_transform(pure_tone_frequency=1,
+                       signal_frequency=1,
+                       time=time)
+<span class="cm"># then pure_tone_frequency = 1.1, 2, 3 and 3.1</span>
+<span class="cm"># the repository's last cell: time = np.linspace(0, 1, 10000), pure_tone_frequency=1.1</span></code></pre>
+      <ul>
+        <li><b>1 Hz:</b> a stable shape.</li>
+        <li><b>1.1 Hz:</b> that tiny change gives a wildly different, swirling picture. To understand it he zooms into time: from 0 to 1 s he gets one shape, from 0 to 2 s a second copy is drawn, and so on, each a little rotated, until at 10 s the copies have rotated all the way around.</li>
+        <li><b>2 Hz</b> and <b>3 Hz:</b> stable shapes again.</li>
+        <li><b>3.1 Hz:</b> the swirl again.</li>
+      </ul>
+      <p>The stable cases are exactly the frequencies in the signal: the fundamental at 1 Hz and the harmonics at 2 and 3 Hz. Intuitively, when the pure tone's frequency is present in the original sound, the wrapped output is stable.</p>
+
+      <figure id="wind-fig">
+        <div class="controls">
+          <label for="wind-f">Pure-tone frequency</label>
+          <input type="range" id="wind-f" min="0.1" max="4" step="0.05" value="1">
+          <output id="wind-f-out" for="wind-f">1.00 Hz</output>
+          <label for="wind-t">Duration</label>
+          <input type="range" id="wind-t" min="0.5" max="10" step="0.5" value="10">
+          <output id="wind-t-out" for="wind-t">10.0 s</output>
+          <label class="check"><input type="checkbox" id="wind-cog" checked> Centre of gravity</label>
+          <button class="btn" id="wind-play" type="button">Wind it up from 0 s</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Centre of gravity</span><span class="v mine" id="wind-c">–</span></div>
+          <div><span class="k">Sum of the 1000 points</span><span class="v" id="wind-s">–</span></div>
+          <div><span class="k">Sum × Δt ≈ ĝ(f)</span><span class="v" id="wind-g">–</span></div>
+        </div>
+        <div class="status" id="wind-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="wind-svg" viewBox="0 0 720 390" role="img" aria-label="Left: the complex plane from minus 3 to 3 with the signal sin 2 pi t plus sin 4 pi t plus sin 6 pi t wrapped around the origin by a pure tone, and its centre of gravity. Right: the distance of the centre of gravity from the origin for pure-tone frequencies from 0 to 4 hertz, with peaks at 1, 2 and 3 hertz."></svg></div>
+        <figcaption><b>The notebook's signal</b> \(g(t) = \sin 2\pi t + \sin 4\pi t + \sin 6\pi t\), sampled like <code>np.linspace(0, T, 1000)</code> and multiplied by \(e^{-i2\pi ft}\). Try 1.1 Hz at 10 s, then shorten the duration, then 2, 3 and 3.1 Hz. The dot and the readouts are explained in the next section. The right panel repeats the centre of gravity for every frequency from 0 to 4 Hz; the last readout is not in the video (see the note below).</figcaption>
+      </figure>
+    </section>
+
+    <section id="centre">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1360s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 22:40</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1544s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 25:44 the coefficient</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1610s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 26:50 sum, not average</a>
+        </div>
+        <h2>Centre of gravity, then the sum</h2>
+      </div>
+      <p>What does the integral do to this cloud of points? His first intuition is to average all of them. For a physical system, that average is its <dfn>centre of gravity</dfn>. With <code>plot_centre_of_gravity=True</code> the notebook adds it as a red dot.</p>
+      <ul>
+        <li>At 3 Hz, and at the fundamental 1 Hz, the centre of gravity sits clearly away from the origin.</li>
+        <li>At 1.1 Hz it lands on the origin. That is no surprise: the shape is fully symmetric, so when everything is averaged the points cancel out.</li>
+      </ul>
+      <p>This matches the intuition from V10. A frequency component that is present in the signal gives a magnitude different from zero. A frequency that is absent leaves no trace in the signal, and its magnitude is zero.</p>
+      <p>So the complex Fourier coefficient is this point. Wrap the signal around the complex plane, take the centre of gravity, and the result is a complex number carrying both parameters: its distance from the origin gives the magnitude, and its angle from the positive real axis gives the phase.</p>
+
+      <h3>Sum, not average <a class="ts" style="vertical-align: 3px; margin-left: 6px;" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1673s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>27:53</a></h3>
+      <p>Then he admits he was cheating a little. The transform adds the points up instead of averaging them, and that is what the integral says. With <code>plot_sum=True</code> a green dot shows the sum, and at 1 Hz it lands far down the imaginary axis, at about −500.</p>
+      <p>The reason is the number of time steps. Adding \(N\) points instead of averaging them multiplies the centre of gravity by \(N\):</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th class="num">Time steps N (10 s)</th><th class="num">Centre of gravity</th><th class="num">Sum</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1000</td><td class="num">−0.4995i</td><td class="num">−499.5i</td></tr>
+            <tr><td class="num">100</td><td class="num">−0.495i</td><td class="num">−49.5i</td></tr>
+            <tr><td class="num">10</td><td class="num">−0.45i</td><td class="num">−4.5i</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Values computed for these notes with <code>np.linspace(0, 10, N)</code> at 1 Hz. He reads them off the plots as about −500, −50 and −5, with a centre of gravity of about −0.5i.</p>
+      <p>At 1.1 Hz, with 10 s and 1000 steps, the green dot lands right at the centre: the points cancel out in the sum as well. That cancellation is how the transform produces peaks only at the frequencies that are actually present in the sound.</p>
+      <ol class="algo">
+        <li class="algo-title">The complex Fourier transform, visually</li>
+        <li>Start with the signal \(g(t)\).</li>
+        <li>Wrap it around the complex plane by multiplying it by a pure tone \(e^{-i2\pi ft}\).</li>
+        <li>Sum the results over all time steps. The sum is the coefficient \(\hat g(f)\): its distance from the origin carries the magnitude and its angle the phase.</li>
+      </ol>
+      <p class="callout">Not in the video: two things the widget lets you check. (1) An integral is the limit of a sum in which every term is multiplied by the step \(\Delta t\). With \(\Delta t = T/(N-1)\), the sum times \(\Delta t\) is about the centre of gravity times the duration, so it stops growing with \(N\): for these 10 s, \(\hat g(1) \approx -5i\) whatever the number of steps. (2) The cancellation at 1.1 Hz is exact here because over 10 s every component of the product turns a whole number of times. Over 0 to 1 s the 1.1 Hz centre is about \(-0.11 - 0.34i\), close to the 1 Hz value \(-0.5i\): a short signal cannot cleanly separate nearby frequencies. The same limit returns with short frames in the short-time Fourier transform (<a href="asp-06.html">Part 6</a>).</p>
+    </section>
+
+    <section id="integral">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=1908s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 31:48</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=2038s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 33:58 real and imaginary parts</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=2099s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 34:59 magnitude and phase</a>
+        </div>
+        <h2>From sum to integral, and back to magnitude and phase</h2>
+      </div>
+      <p>Why an integral sign and not a sum? Because the theory uses a continuous representation. He switches the plot to points only (the repository's version already plots dots with <code>'o'</code>) and draws 0 to 1 s with 10 points, then 100, 1000 and 10 000. The points get closer and closer and start to look continuous. With infinitely many steps, time becomes a continuous variable and the sum symbol becomes the integral.</p>
+      <h3>Real part and imaginary part</h3>
+      <p>Plugging Euler's formula into the definition rewrites the transform as a real part plus an imaginary part, which makes sense since \(\hat g(f)\) is a complex number:</p>
+      <div class="eq">\[ \hat g(f) = \int g(t)\cdot e^{-i2\pi ft}\,dt = \underbrace{\int g(t)\cdot\cos(-2\pi ft)\,dt}_{\text{real part}} \;+\; i\,\underbrace{\int g(t)\cdot\sin(-2\pi ft)\,dt}_{\text{imaginary part}} \]</div>
+      <h3>Magnitude and phase from \(\hat g(f)\)</h3>
+      <p>The magnitude of the Fourier transform is its absolute value, \(|\hat g(f)|\). Since \(\hat g(f) = c_f = \frac{d_f}{\sqrt2}e^{-i2\pi\varphi_f}\), the absolute value is \(d_f/\sqrt2\) and the angle is \(\gamma_f = -2\pi\varphi_f\). Solving for V10's two quantities:</p>
+      <div class="result">
+        <span class="lbl">Magnitude and phase from the complex coefficient</span>
+        \[ d_f = \sqrt2\cdot|\hat g(f)|, \qquad \varphi_f = -\frac{\gamma_f}{2\pi} \]
+        <p>\(\gamma_f\) is the angle of \(\hat g(f)\) in the complex plane. Once more, \(\sqrt2\) is only a normalization constant.</p>
+      </div>
+      <p class="callout">Not in the video: the \(\sqrt2\) and the minus sign fit exactly if V10's similarity is measured with \(\sqrt2\cos(2\pi(ft-\varphi))\). With the sine used on the V10 slides, the largest area equals \(|\hat g(f)|\) with no \(\sqrt2\), and the best phase comes out a quarter cycle lower: \(\varphi_f = -\gamma_f/(2\pi) - 0.25\) (mod 1). Example: the 1 Hz part of the notebook signal over 10 s has \(\hat g(1) = -5i\), so \(\gamma = -\pi/2\) and \(-\gamma/(2\pi) = 0.25\), while \(\sin(2\pi t)\) has phase 0 in V10's sense. Neither difference moves the peaks of the spectrum.</p>
+      <p>With this he has covered what the magnitude and the phase are, how to encode both in one complex number, the formula that produces it, and the picture behind that formula.</p>
+    </section>
+
+    <section id="inverse">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=2231s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 37:11</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=2422s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 40:22 the round trip</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=2559s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 42:39 what's next</a>
+        </div>
+        <h2>The inverse transform and the Fourier round trip</h2>
+      </div>
+      <p>What is missing is the inverse Fourier transform, which goes from the frequency domain back to the time domain. V10's additive synthesis demo, adding sinusoids to build a complex sound, was a simplified version of it. Its mathematical form is another integral:</p>
+      <div class="result">
+        <span class="lbl">Inverse Fourier transform</span>
+        \[ g(t) = \int c_f\cdot e^{i2\pi ft}\,df \]
+      </div>
+      <ol class="algo">
+        <li class="algo-title">Reading the inverse, visually</li>
+        <li>\(e^{i2\pi ft}\) is the pure tone of frequency \(f\), a simple sinusoid.</li>
+        <li>Multiplying it by the complex coefficient \(c_f\) weights the pure tone by the magnitude and adds the phase. The result is a sinusoid with a possibly different amplitude and phase.</li>
+        <li>Integrate, this time across frequency: add up all the weighted sinusoids. The result is the original signal \(g(t)\).</li>
+      </ol>
+      <p class="note">Not in the video: writing out step 2 shows the weighting directly. \(c_f\cdot e^{i2\pi ft} = \frac{d_f}{\sqrt2}\,e^{i2\pi(ft-\varphi_f)}\), a tone of size \(d_f/\sqrt2\) shifted by \(\varphi_f\), the same \(ft - \varphi\) as V10's sinusoid.</p>
+      <p>The original signal and the Fourier transform hold the same data. We can go from one to the other and back as many times as we want and never lose any information.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 640 196" role="img" aria-label="Two boxes: g of t in the time domain, a function from real numbers to real numbers, and g hat of f in the frequency domain, a function from real numbers to complex numbers. The Fourier transform arrow goes from left to right and integrates over time; the inverse transform arrow goes back and integrates over frequency.">
+            <defs><marker id="asp04-ah6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <rect class="d-box" x="20" y="64" width="170" height="72" rx="8"/>
+            <text class="d-t" x="105" y="92" text-anchor="middle">g(t)</text>
+            <text class="d-s" x="105" y="110" text-anchor="middle">time domain</text>
+            <text class="d-al" x="105" y="126" text-anchor="middle">g: ℝ → ℝ</text>
+            <rect class="d-box-acc" x="450" y="64" width="170" height="72" rx="8"/>
+            <text class="d-t" x="535" y="92" text-anchor="middle">ĝ(f) = c<tspan dy="4" style="font-size:10px">f</tspan></text>
+            <text class="d-s" x="535" y="110" text-anchor="middle">frequency domain</text>
+            <text class="d-al" x="535" y="126" text-anchor="middle">ĝ: ℝ → ℂ</text>
+            <line class="d-ln" x1="194" y1="84" x2="444" y2="84" marker-end="url(#asp04-ah6)"/>
+            <line class="d-ln" x1="446" y1="116" x2="196" y2="116" marker-end="url(#asp04-ah6)"/>
+            <text class="d-t" x="320" y="30" text-anchor="middle">Fourier transform: integrate over time</text>
+            <text class="d-s" x="320" y="52" text-anchor="middle">ĝ(f) = ∫ g(t) · e<tspan dy="-6" style="font-size:9px">−i2πft</tspan><tspan dy="6"> dt</tspan></text>
+            <text class="d-s" x="320" y="156" text-anchor="middle">g(t) = ∫ c<tspan dy="3" style="font-size:9px">f</tspan><tspan dy="-3"> · e</tspan><tspan dy="-6" style="font-size:9px">i2πft</tspan><tspan dy="6"> df</tspan></text>
+            <text class="d-t" x="320" y="182" text-anchor="middle">Inverse Fourier transform: integrate over frequency</text>
+          </svg>
+        </div>
+        <figcaption><b>A Fourier round trip.</b> The two formulas mirror each other. The transform integrates over time and the inverse over frequency, and the sign in the exponent flips. Going there and back loses nothing.</figcaption>
+      </figure>
+
+      <p>Side by side, the two formulas are basically the same function. The main thing that changes, he points out, is the variable of integration: time for the transform, frequency for the inverse. All that complexity, and the back-and-forth between the two domains, is captured in two short formulas, which is why complex numbers were worth the trouble.</p>
+      <p class="callout">Not in the video: the sign of the exponent flips too, \(-i2\pi ft\) going forward and \(+i2\pi ft\) coming back. Both integrals run over the whole real line, negative frequencies included. For a real signal \(\hat g(-f)\) is the complex conjugate of \(\hat g(f)\), so each pair \(\pm f\) adds up to one real sinusoid and the imaginary parts cancel.</p>
+      <p>Back to the Pink Floyd prism: we now know how to split a complex sound into its frequency components and how to put the components back into a complex sound.</p>
+      <h3>What's next</h3>
+      <p>All of this theory treats signals as continuous, analog functions. In practice the transform is applied to digital signals: an analog signal is sampled and digitized (<a href="asp-02.html">Part 2</a>). The theory has to be adapted to that discrete world, the world of computers, and that adaptation is the discrete Fourier transform in <a href="asp-05.html">Part 5</a>.</p>
+    </section>
+
+    <!-- ============ REVISION ============ -->
+    <section id="terms">
+      <div class="sec-head"><h2>Key terms</h2></div>
+      <dl class="terms">
+        <div><dt>Fourier transform</dt><dd>Decomposes a signal into its frequency components; for each frequency it gives a magnitude and a phase.</dd></div>
+        <div><dt>Time / frequency domain</dt><dd>A signal plotted against time (the waveform) versus against frequency (the spectrum).</dd></div>
+        <div><dt>Magnitude \(d_f\)</dt><dd>How much of the pure tone at \(f\) is in the signal: the largest area of signal × sinusoid over all phases.</dd></div>
+        <div><dt>Phase \(\varphi_f\)</dt><dd>The shift in \([0, 1)\) cycles that best aligns the sinusoid at \(f\) with the signal.</dd></div>
+        <div><dt>Magnitude spectrum</dt><dd>Magnitude against frequency; in NumPy, <code>np.abs</code> of the FFT. Peaks mark the important components.</dd></div>
+        <div><dt>Imaginary unit \(i\)</dt><dd>The made-up number with \(i^2 = -1\), so \(\sqrt{-1}\) has an answer.</dd></div>
+        <div><dt>Complex number</dt><dd>\(c = a + ib\) with real part \(a\) and imaginary part \(b\); a point in the complex plane.</dd></div>
+        <div><dt>Polar coordinates</dt><dd>Distance \(|c| = \sqrt{a^2+b^2}\) from the origin and angle \(\gamma\) from the positive real axis.</dd></div>
+        <div><dt>Euler's formula</dt><dd>\(e^{i\gamma} = \cos\gamma + i\sin\gamma\): a point on the unit circle at angle \(\gamma\). It gives \(c = |c|\,e^{i\gamma}\).</dd></div>
+        <div><dt>Euler's identity</dt><dd>\(e^{i\pi} + 1 = 0\), linking 0, 1, \(\pi\), \(i\) and \(e\).</dd></div>
+        <div><dt>Complex Fourier coefficient</dt><dd>\(c_f = \hat g(f) = \frac{d_f}{\sqrt2}e^{-i2\pi\varphi_f}\): magnitude and phase in one complex number.</dd></div>
+        <div><dt>Complex Fourier transform</dt><dd>\(\hat g(f) = \int g(t)\,e^{-i2\pi ft}\,dt\): wrap the signal around the origin at \(f\) and add up the points.</dd></div>
+        <div><dt>Inverse Fourier transform</dt><dd>\(g(t) = \int c_f\,e^{i2\pi ft}\,df\): add up weighted, phase-shifted pure tones to rebuild the signal.</dd></div>
+        <div><dt>Additive synthesis</dt><dd>Building complex sounds by adding sinusoids, a simplified cousin of the inverse transform.</dd></div>
+      </dl>
+    </section>
+
+    <section id="test">
+      <div class="sec-head"><h2>Test yourself</h2></div>
+      <div class="quiz">
+        <details><summary><span class="q">Q1</span><span>At librosa's default sampling rate, how long do 400 samples last, and how many cycles of a 523 Hz tone fit in them?</span><span class="tog"></span></summary>
+          <p>\(400 / 22\,050 = 0.0181\) s, about 18 ms. One cycle at 523 Hz lasts \(1/523 = 1.91\) ms, so \(18.14 / 1.912 \approx 9.5\) cycles fit. V10 rounds this to about ten.</p></details>
+        <details><summary><span class="q">Q2</span><span>At 523 Hz the sinusoid has the right frequency, yet with phase 0 the area of signal × sinusoid is negative. What does that tell you, and what does the transform do about it?</span><span class="tog"></span></summary>
+          <p>The sinusoid is out of step with the signal: where one is positive the other is mostly negative, so the product is negative. Similarity depends on the phase as well as the frequency. The transform therefore tries every phase in \([0, 1)\) and keeps the one with the largest area (\(\varphi_f\)); that largest area is the magnitude \(d_f\).</p></details>
+        <details><summary><span class="q">Q3</span><span>Convert \(-1 + 4i\) to polar coordinates. What goes wrong with \(\arctan(b/a)\)?</span><span class="tog"></span></summary>
+          <p>\(|c| = \sqrt{(-1)^2 + 4^2} = \sqrt{17} \approx 4.12\). \(\arctan(4/(-1)) = \arctan(-4) \approx -76.0°\), which points down and to the right. The point is up and to the left, so add 180°: \(\gamma \approx 104.0°\) (1.82 rad). <code>np.angle(-1+4j)</code> returns this directly.</p></details>
+        <details><summary><span class="q">Q4</span><span>Write \(2\,e^{-i\pi/2}\) and \(0.5\,e^{i\pi}\) as \(a + ib\).</span><span class="tog"></span></summary>
+          <p>\(2(\cos(-\pi/2) + i\sin(-\pi/2)) = 2(0 - i) = -2i\): direction straight down, distance 2. \(0.5(\cos\pi + i\sin\pi) = -0.5\): the negative real axis at half the unit distance.</p></details>
+        <details><summary><span class="q">Q5</span><span>A component has magnitude \(d_f = 0.8\) and phase \(\varphi_f = 0.25\). What is its complex coefficient \(c_f\), and how do you get \(d_f\) and \(\varphi_f\) back?</span><span class="tog"></span></summary>
+          <p>\(|c_f| = 0.8/\sqrt2 \approx 0.566\) and \(\gamma = -2\pi(0.25) = -\pi/2\), so \(c_f = 0.566\,e^{-i\pi/2} = -0.566i\). Back: \(d_f = \sqrt2\cdot 0.566 = 0.8\) and \(\varphi_f = -(-\pi/2)/(2\pi) = 0.25\).</p></details>
+        <details><summary><span class="q">Q6</span><span>Wrapping the notebook's signal with a 1 Hz pure tone over 10 s gives a centre of gravity of about \(-0.5i\). Where does the sum land with 1000 steps, and with 100?</span><span class="tog"></span></summary>
+          <p>The sum is \(N\) times the mean: about \(-500i\) with 1000 steps and \(-50i\) with 100 (exactly \(-499.5i\) and \(-49.5i\) with <code>np.linspace</code>). Not in the video: multiplying by \(\Delta t = 10/(N-1)\) gives \(-5i\) in both cases, the value of the integral.</p></details>
+        <details><summary><span class="q">Q7</span><span>Why does a 1.1 Hz pure tone give a centre of gravity at the origin over 10 s, while 1, 2 and 3 Hz do not?</span><span class="tog"></span></summary>
+          <p>1.1 Hz is not in the signal. Over 10 s the wrapped shape repeats, rotated, until it has gone all the way around, so the points are symmetric about the origin and cancel. At 1, 2 and 3 Hz the pure tone matches a component of the signal, the shape stays put, and its points do not cancel.</p></details>
+        <details><summary><span class="q">Q8</span><span>Compare the formulas of the Fourier transform and its inverse. What stays the same and what changes?</span><span class="tog"></span></summary>
+          <p>Both multiply by a pure tone \(e^{\pm i2\pi ft}\) and integrate. The transform takes \(g(t)\) and integrates over time; the inverse takes \(c_f = \hat g(f)\) and integrates over frequency. The sign of the exponent also flips, from \(-\) to \(+\).</p></details>
+      </div>
+    </section>
+
+    <!-- PAGER:START --><nav class="pager" aria-label="Previous and next part"><a href="asp-03.html"><span class="dir">← Part 3</span><span class="nm">Time-domain features: amplitude envelope, RMS energy, zero-crossing rate</span></a><a class="next" href="asp-05.html"><span class="dir">Part 5 →</span><span class="nm">The discrete Fourier transform, in theory and in Python</span></a></nav><!-- PAGER:END -->
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="foot-inner gutter">Written from the YouTube auto-generated captions of Valerio Velardo's videos in <i>Audio Signal Processing for Machine Learning</i>, with the slides and notebooks from the course's GitHub repository (MIT licence). Timestamp links open the video at that moment. Charts marked synthetic use data generated for these notes. Not affiliated with Valerio Velardo or IIT Madras.</div>
+</footer>
+
+<script src="notes.js"></script>
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tween = (from, to, set, ms) => { const t0 = performance.now(), dur = reduce ? 0 : (ms || 420); const step = now => { const k = dur ? Math.max(0, Math.min(1, (now - t0) / dur)) : 1; set(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); };
+  let seed = 4004;
+  const rand = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const normal = () => { let u = 0; while (u === 0) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
+  const TAU = 2 * Math.PI;
+  const num = (v, d) => { const s = (Math.abs(v) < 0.5 * Math.pow(10, -d) ? 0 : v).toFixed(d); return s.replace('-', '−'); };
+  const cplx = (re, im, d) => { const r = Math.abs(re) < 0.5 * Math.pow(10, -d) ? 0 : re, i = Math.abs(im) < 0.5 * Math.pow(10, -d) ? 0 : im; return `${num(r, d)} ${i < 0 ? '−' : '+'} ${Math.abs(i).toFixed(d)}i`; };
+  const poly = pts => 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+
+  /* ---------- V10: multiply the signal by a sinusoid and measure the area ---------- */
+  (() => {
+    const svg = document.getElementById('sim-svg'); if (!svg) return;
+    const SR = 22050, N = 400, F0 = 523, DT = 1000 / SR;   // DT in milliseconds
+    const amps = [1, 0.5, 0.25, 0.12], phs = [0.55, rand(), rand(), rand()];
+    const t = [], s = [];
+    for (let n = 0; n < N; n++) {
+      const tt = n / SR; let v = 0;
+      amps.forEach((a, h) => { v += a * Math.sin(TAU * ((h + 1) * F0 * tt - phs[h])); });
+      t.push(tt); s.push(v + 0.03 * normal());
+    }
+    const SC = f => { let S = 0, C = 0; for (let n = 0; n < N; n++) { const a = TAU * f * t[n]; S += s[n] * Math.sin(a); C += s[n] * Math.cos(a); } return [S * DT, C * DT]; };
+    const FMAX = 2500, spec = [];
+    for (let f = 0; f <= FMAX; f += 5) { const sc = SC(f); spec.push([f, Math.hypot(sc[0], sc[1])]); }
+    const dMax = Math.max(...spec.map(p => p[1]));
+    const L = 50, R = 620;
+    const xT = n => L + n / (N - 1) * (R - L);
+    const yA = v => 85 - v * 25, yB = v => 232 - v * 25;
+    const xF = f => L + f / FMAX * (R - L), yC = d => 450 - d / dMax * 100;
+
+    // panel A: signal and sinusoid
+    mk('text', { x: L, y: 18, class: 'c-title' }, svg).textContent = 'Signal and test sinusoid, 400 samples (18.1 ms)';
+    mk('line', { x1: 430, x2: 452, y1: 14, y2: 14, style: 'stroke: var(--ink-2); stroke-width: 1.5' }, svg);
+    mk('text', { x: 458, y: 18, class: 'c-note' }, svg).textContent = 'signal';
+    mk('line', { x1: 510, x2: 532, y1: 14, y2: 14, style: 'stroke: var(--accent); stroke-width: 2' }, svg);
+    mk('text', { x: 538, y: 18, class: 'c-note' }, svg).textContent = 'sinusoid';
+    mk('line', { x1: L, x2: R, y1: yA(0), y2: yA(0), class: 'c-axis' }, svg);
+    mk('path', { d: poly(s.map((v, n) => [xT(n), yA(v)])), style: 'fill: none; stroke: var(--ink-2); stroke-width: 1.3' }, svg);
+    const sinPath = mk('path', { style: 'fill: none; stroke: var(--accent); stroke-width: 1.8' }, svg);
+
+    // panel B: product with shaded areas
+    mk('text', { x: L, y: 166, class: 'c-title' }, svg).textContent = 'Product, sample by sample';
+    mk('rect', { x: 330, y: 156, width: 14, height: 10, style: 'fill: var(--accent); fill-opacity: .4' }, svg);
+    mk('text', { x: 350, y: 166, class: 'c-note' }, svg).textContent = 'positive area';
+    mk('rect', { x: 450, y: 156, width: 14, height: 10, style: 'fill: var(--ink-2); fill-opacity: .3' }, svg);
+    mk('text', { x: 470, y: 166, class: 'c-note' }, svg).textContent = 'negative area';
+    const posPath = mk('path', { style: 'fill: var(--accent); fill-opacity: .4; stroke: none' }, svg);
+    const negPath = mk('path', { style: 'fill: var(--ink-2); fill-opacity: .3; stroke: none' }, svg);
+    mk('line', { x1: L, x2: R, y1: yB(0), y2: yB(0), class: 'c-axis' }, svg);
+    const prodPath = mk('path', { style: 'fill: none; stroke: var(--ink-2); stroke-width: 1' }, svg);
+    [0, 5, 10, 15].forEach(ms => { const x = xT(ms * SR / 1000); mk('line', { x1: x, x2: x, y1: 282, y2: 288, class: 'c-axis' }, svg); mk('text', { x, y: 302, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = ms; });
+    mk('text', { x: R, y: 302, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'time (ms)';
+
+    // panel C: magnitude at every frequency
+    mk('text', { x: L, y: 334, class: 'c-title' }, svg).textContent = 'Largest area at every frequency, 0 to 2500 Hz (each at its best phase)';
+    mk('line', { x1: L, x2: R, y1: yC(0), y2: yC(0), class: 'c-axis' }, svg);
+    for (let f = 0; f <= FMAX; f += 500) { const x = xF(f); mk('line', { x1: x, x2: x, y1: 450, y2: 455, class: 'c-axis' }, svg); mk('text', { x, y: 468, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = f; }
+    mk('path', { d: poly(spec.map(p => [xF(p[0]), yC(p[1])])), style: 'fill: none; stroke: var(--ink-2); stroke-width: 1.5' }, svg);
+    const marker = mk('line', { y1: 342, y2: 450, style: 'stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3' }, svg);
+    const dot = mk('circle', { r: 5.5, class: 'c-pt-hi' }, svg);
+
+    const fIn = document.getElementById('sim-f'), pIn = document.getElementById('sim-p');
+    const fOut = document.getElementById('sim-f-out'), pOut = document.getElementById('sim-p-out');
+    const aOut = document.getElementById('sim-area'), bOut = document.getElementById('sim-best'), mOut = document.getElementById('sim-mag');
+    const status = document.getElementById('sim-status');
+    let f = parseFloat(fIn.value), ph = parseFloat(pIn.value), best = 0;
+    const draw = () => {
+      const sc = SC(f), S = sc[0], C = sc[1], mag = Math.hypot(S, C);
+      best = ((Math.atan2(-C, S) / TAU) % 1 + 1) % 1;
+      const area = S * Math.cos(TAU * ph) - C * Math.sin(TAU * ph);
+      const sn = t.map(tt => Math.sin(TAU * (f * tt - ph)));
+      sinPath.setAttribute('d', poly(sn.map((v, n) => [xT(n), yA(v)])));
+      const p = s.map((v, n) => v * sn[n]);
+      const y0 = yB(0).toFixed(1);
+      posPath.setAttribute('d', `M${L} ${y0} L` + p.map((v, n) => xT(n).toFixed(1) + ' ' + yB(Math.max(v, 0)).toFixed(1)).join(' L') + ` L${R} ${y0} Z`);
+      negPath.setAttribute('d', `M${L} ${y0} L` + p.map((v, n) => xT(n).toFixed(1) + ' ' + yB(Math.min(v, 0)).toFixed(1)).join(' L') + ` L${R} ${y0} Z`);
+      prodPath.setAttribute('d', poly(p.map((v, n) => [xT(n), yB(v)])));
+      marker.setAttribute('x1', xF(f)); marker.setAttribute('x2', xF(f));
+      dot.setAttribute('cx', xF(f)); dot.setAttribute('cy', yC(mag));
+      fOut.textContent = Math.round(f) + ' Hz'; pOut.textContent = ph.toFixed(2);
+      aOut.textContent = num(area, 2); bOut.textContent = best.toFixed(2); mOut.textContent = mag.toFixed(2);
+      let gap = Math.abs(ph - best); gap = Math.min(gap, 1 - gap);
+      if (mag < 0.08 * dMax) status.textContent = `Little area at any phase: ${Math.round(f)} Hz is barely in the signal.`;
+      else if (gap < 0.006) status.textContent = `Phase optimized: no other phase gives more area at ${Math.round(f)} Hz.`;
+      else if (area < -0.5 * mag) status.textContent = 'Mostly negative area: at this phase the sinusoid is out of step with the signal.';
+      else status.textContent = '';
+    };
+    draw();
+    fIn.addEventListener('input', () => { f = parseFloat(fIn.value); draw(); });
+    pIn.addEventListener('input', () => { ph = parseFloat(pIn.value); draw(); });
+    document.getElementById('sim-opt').addEventListener('click', () => {
+      let d = best - ph; if (d > 0.5) d -= 1; if (d < -0.5) d += 1;
+      tween(ph, ph + d, v => { ph = ((v % 1) + 1) % 1; pIn.value = Math.min(0.99, ph).toFixed(2); draw(); });
+    });
+  })();
+
+  /* ---------- V12: wrap the signal around the circle ---------- */
+  (() => {
+    const svg = document.getElementById('wind-svg'); if (!svg) return;
+    const N = 1000;
+    const sig = tt => Math.sin(TAU * tt) + Math.sin(TAU * 2 * tt) + Math.sin(TAU * 3 * tt);
+    const cx = 195, cy = 195, U = 58;
+    const px = re => cx + re * U, py = im => cy - im * U;
+    const FM = 4, MM = 0.6;
+    const fx = f => 440 + f / FM * 260, fy = m => 330 - m / MM * 270;
+
+    // complex plane
+    const g = mk('g', { class: 'c-grid' }, svg);
+    for (let k = -3; k <= 3; k++) {
+      mk('line', { x1: px(-3), x2: px(3), y1: py(k), y2: py(k) }, g);
+      mk('line', { x1: px(k), x2: px(k), y1: py(-3), y2: py(3) }, g);
+      if (k !== 0) {
+        mk('text', { x: px(k), y: cy + 14, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = num(k, 0);
+        mk('text', { x: cx - 6, y: py(k) + 4, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = num(k, 0) + 'i';
+      }
+    }
+    mk('line', { x1: px(-3), x2: px(3), y1: cy, y2: cy, class: 'c-axis' }, svg);
+    mk('line', { x1: cx, x2: cx, y1: py(-3), y2: py(3), class: 'c-axis' }, svg);
+    mk('text', { x: px(3), y: cy - 6, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'Re';
+    mk('text', { x: cx + 6, y: py(3) + 10, class: 'c-tick' }, svg).textContent = 'Im';
+    const trace = mk('path', { style: 'fill: none; stroke: var(--ink-2); stroke-width: 1; stroke-opacity: .8' }, svg);
+    const cog = mk('g', {}, svg);
+    const cogLine = mk('line', { x1: cx, y1: cy, style: 'stroke: var(--accent); stroke-width: 2.2' }, cog);
+    const cogDot = mk('circle', { r: 6, class: 'c-pt-hi' }, cog);
+    const cogLbl = mk('text', { class: 'c-lbl' }, cog);
+
+    // |centre| against frequency
+    mk('text', { x: 440, y: 22, class: 'c-title' }, svg).textContent = '|centre of gravity| for every pure tone';
+    for (let m = 0; m <= 0.5; m += 0.25) { mk('line', { x1: fx(0), x2: fx(FM), y1: fy(m), y2: fy(m), class: 'c-faint' }, svg); mk('text', { x: fx(0) - 6, y: fy(m) + 4, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = m; }
+    for (let f = 0; f <= FM; f++) { mk('line', { x1: fx(f), x2: fx(f), y1: fy(0), y2: fy(0) + 5, class: 'c-axis' }, svg); mk('text', { x: fx(f), y: fy(0) + 18, 'text-anchor': 'middle', class: 'c-tick' }, svg).textContent = f; }
+    mk('line', { x1: fx(0), x2: fx(FM), y1: fy(0), y2: fy(0), class: 'c-axis' }, svg);
+    mk('text', { x: fx(FM), y: fy(0) + 34, 'text-anchor': 'end', class: 'c-tick' }, svg).textContent = 'pure-tone frequency (Hz)';
+    const strip = mk('path', { style: 'fill: none; stroke: var(--ink-2); stroke-width: 1.5' }, svg);
+    const sMarker = mk('line', { y1: fy(MM), y2: fy(0), style: 'stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3' }, svg);
+    const sDot = mk('circle', { r: 5.5, class: 'c-pt-hi' }, svg);
+
+    const fIn = document.getElementById('wind-f'), tIn = document.getElementById('wind-t'), cIn = document.getElementById('wind-cog');
+    const fOut = document.getElementById('wind-f-out'), tOut = document.getElementById('wind-t-out');
+    const cOut = document.getElementById('wind-c'), sOut = document.getElementById('wind-s'), gOut = document.getElementById('wind-g');
+    const status = document.getElementById('wind-status');
+    let f = parseFloat(fIn.value), T = parseFloat(tIn.value), gs = [], ts = [];
+    const sample = () => { ts = []; gs = []; for (let n = 0; n < N; n++) { const tt = T * n / (N - 1); ts.push(tt); gs.push(sig(tt)); } };
+    const centreAt = fr => { let re = 0, im = 0; for (let n = 0; n < N; n++) { const a = -TAU * fr * ts[n]; re += gs[n] * Math.cos(a); im += gs[n] * Math.sin(a); } return [re / N, im / N]; };
+    const drawStrip = () => { const pts = []; for (let k = 0; k <= 200; k++) { const fr = k * FM / 200, c = centreAt(fr); pts.push([fx(fr), fy(Math.min(MM, Math.hypot(c[0], c[1])))]); } strip.setAttribute('d', poly(pts)); };
+    const draw = () => {
+      const pts = ts.map((tt, n) => { const a = -TAU * f * tt; return [px(gs[n] * Math.cos(a)), py(gs[n] * Math.sin(a))]; });
+      trace.setAttribute('d', poly(pts));
+      const c = centreAt(f), m = Math.hypot(c[0], c[1]), dt = T / (N - 1);
+      cogLine.setAttribute('x2', px(c[0])); cogLine.setAttribute('y2', py(c[1]));
+      cogDot.setAttribute('cx', px(c[0])); cogDot.setAttribute('cy', py(c[1]));
+      cogLbl.setAttribute('x', px(c[0]) + 10); cogLbl.setAttribute('y', py(c[1]) + (c[1] > 0 ? -10 : 18)); cogLbl.textContent = 'centre of gravity';
+      cog.style.display = cIn.checked ? '' : 'none';
+      sMarker.setAttribute('x1', fx(f)); sMarker.setAttribute('x2', fx(f));
+      sDot.setAttribute('cx', fx(f)); sDot.setAttribute('cy', fy(Math.min(MM, m)));
+      fOut.textContent = f.toFixed(2) + ' Hz'; tOut.textContent = T.toFixed(1) + ' s';
+      cOut.textContent = cplx(c[0], c[1], 2); sOut.textContent = cplx(c[0] * N, c[1] * N, 1); gOut.textContent = cplx(c[0] * N * dt, c[1] * N * dt, 2);
+      const k = Math.round(f);
+      if (Math.abs(f - k) < 1e-6 && k >= 1 && k <= 3) status.textContent = `${k} Hz is in the signal: the shape holds still and its centre sits away from the origin.`;
+      else if (m < 0.01) status.textContent = 'The points cancel out: the centre of gravity sits at the origin.';
+      else status.textContent = '';
+    };
+    sample(); drawStrip(); draw();
+    fIn.addEventListener('input', () => { f = parseFloat(fIn.value); draw(); });
+    let run = 0;
+    tIn.addEventListener('input', () => { run++; T = parseFloat(tIn.value); sample(); drawStrip(); draw(); });
+    cIn.addEventListener('change', draw);
+    document.getElementById('wind-play').addEventListener('click', () => {
+      const id = ++run, end = 10;
+      if (reduce) { T = end; tIn.value = end; sample(); drawStrip(); draw(); return; }
+      const t0 = performance.now(), dur = 4000;
+      const step = now => {
+        if (id !== run) return;
+        const k = Math.max(0, Math.min(1, (now - t0) / dur));
+        T = 0.05 + (end - 0.05) * k; tIn.value = (Math.round(T * 2) / 2).toFixed(1);
+        sample(); drawStrip(); draw();
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  })();
+})();
+</script>
+</body>
+</html>

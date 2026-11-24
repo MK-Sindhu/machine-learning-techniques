@@ -1,0 +1,1009 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Part 7 · Mel spectrograms · Audio for ML · MLT Notes</title>
+<meta name="description" content="Notes on Valerio Velardo's Audio Signal Processing for Machine Learning, Part 7: videos 17 and 18 on the mel scale, triangular mel filter banks, mel spectrograms as a matrix product, and extracting them with librosa.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232647C9%22/%3E%3Cpath d=%22M7 23 L13 9 L16 17 L19 9 L25 23%22 fill=%22none%22 stroke=%22white%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="notes.css">
+<script src="theme.js"></script>
+<script>
+window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner gutter">
+    <!-- PARTNAV:START --><nav class="partnav" aria-label="Parts"><a href="index.html#audio">All notes</a><span class="sep">/</span><span>Audio for ML · Part 7 of 9</span><span class="sep">·</span><a href="asp-06.html">← Part 6</a><span class="sep">·</span><a href="asp-08.html">Part 8 →</a></nav><!-- PARTNAV:END -->
+    <div class="eyebrow">Valerio Velardo · Audio Signal Processing for ML</div>
+    <h1>Mel spectrograms and mel filter banks</h1>
+    <p class="lede">A spectrogram spaces its frequency bins evenly in hertz, but we hear pitch roughly logarithmically, so equal steps in hertz do not sound equal. V17 builds the mel scale and a bank of triangular filters that turns a spectrogram into a mel spectrogram with one matrix product, and V18 does the same in a few lines of librosa.</p>
+    <div class="meta">
+      <span><b>Part 7</b> of 9</span>
+      <span>Teacher <b>Valerio Velardo</b></span>
+      <span>Videos <b>V17–V18</b></span>
+      <span>About <b>44 min</b> of video</span>
+    </div>
+    <div class="watch">
+      <a class="btn solid" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · Mel spectrograms explained</a>
+      <a class="btn" href="https://www.youtube.com/watch?v=TdnVE5m3o_0" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · Mel spectrograms in Python</a>
+    </div>
+  </div>
+</header>
+
+<div class="page gutter">
+  <nav class="toc" aria-label="Contents">
+    <div>
+      <h4>V17 · Mel spectrograms explained</h4>
+      <ul>
+        <li><a href="#linear">Hertz vs perceived pitch</a></li>
+        <li><a href="#ideal">The ideal audio feature</a></li>
+        <li><a href="#mel-scale">The mel scale</a></li>
+        <li><a href="#recipe">Recipe</a></li>
+        <li><a href="#n-bands">How many mel bands?</a></li>
+        <li><a href="#filter-banks">Building the filter bank</a></li>
+        <li><a href="#fb-matrix">Filter bank as a matrix</a></li>
+        <li><a href="#apply">Applying it: M Y</a></li>
+        <li><a href="#mel-view">Reading a mel spectrogram</a></li>
+        <li><a href="#uses">Where they are used</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>V18 · Mel spectrograms in Python</h4>
+      <ul>
+        <li><a href="#v18-load">Load the scale</a></li>
+        <li><a href="#v18-filters">librosa.filters.mel</a></li>
+        <li><a href="#v18-melspec">feature.melspectrogram</a></li>
+        <li><a href="#v18-db">Log-mel spectrogram</a></li>
+        <li><a href="#v18-plot">Plotting it</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Revision</h4>
+      <ul>
+        <li><a href="#terms">Key terms</a></li>
+        <li><a href="#test">Test yourself</a></li>
+        <li><a href="index.html#audio">All notes</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <div class="glance" id="glance">
+      <h2>At a glance</h2>
+      <ul>
+        <li>A vanilla spectrogram spaces frequency linearly in hertz. We hear pitch roughly logarithmically: C2 → C4 and G6 → A6 are both about 200 Hz apart, yet the second pair sounds far closer.</li>
+        <li>The <dfn>mel scale</dfn> is a perceptual pitch scale: equal steps in mels sound like equal steps in pitch. \(m = 2595\log_{10}(1 + f/700)\), fixed so that 1000 Hz = 1000 mel.</li>
+        <li>Recipe: STFT, amplitude to decibels, frequencies to mels. The mel step is: choose the number of mel bands (often 40 to 128, a hyperparameter), build the mel filter bank, apply it.</li>
+        <li>A <dfn>mel filter bank</dfn> is a row of overlapping triangular filters whose centres are equally spaced in mels. As a matrix \(M\) it has shape (# bands, \(K/2 + 1\)).</li>
+        <li>Applying it is one matrix product: mel spectrogram \(= MY\), shape (# bands, # frames), where \(Y\) is the power spectrogram.</li>
+        <li>In librosa, <code>filters.mel</code> builds \(M\), <code>feature.melspectrogram</code> does the STFT and \(MY\) in one call, and <code>power_to_db</code> gives the log-mel spectrogram.</li>
+      </ul>
+    </div>
+
+    <!-- ============ V17 ============ -->
+    <section id="linear">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=31s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 0:31</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=97s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 1:37 the experiment</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=193s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 3:13 logarithmic</a>
+        </div>
+        <h2>Hertz are linear, perceived pitch is not</h2>
+      </div>
+      <p>The previous two videos built the short-time Fourier transform and the spectrogram (<a href="asp-06.html">Part 6</a>). A spectrogram is a heatmap. Time runs along the x-axis, frequency up the y-axis, and the colour of each point says how present that frequency is at that moment. Its frequency axis is linear and in hertz, because the bins of the Fourier transform are evenly spaced.</p>
+      <p>He calls that a problem, since it does not match the way we perceive frequency, and shows it with a small psychoacoustic experiment. There are two audio samples, each a pair of notes:</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Sample</th><th>Notes</th><th class="num">Frequencies</th><th class="num">Gap</th></tr></thead>
+          <tbody>
+            <tr><td>1st</td><td>C2 → C4</td><td class="num">65 → 262 Hz</td><td class="num">≈ 200 Hz</td></tr>
+            <tr><td>2nd</td><td>G6 → A6</td><td class="num">1568 → 1760 Hz</td><td class="num">≈ 200 Hz</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>C4 is middle C, the C at the centre of a piano keyboard. Both gaps are about 200 Hz. Listen to the pairs, though, and the notes of the second pair sound much closer in pitch than those of the first. The same distance in hertz gives very different distances in perceived pitch.</p>
+      <p>So our perception of pitch is nonlinear. We resolve low frequencies much more finely than high ones, and he sums it up this way: humans perceive frequency logarithmically. A vanilla spectrogram ignores this, because its frequency axis is linear.</p>
+      <p class="note">Not in the video: C2 → C4 spans two octaves (24 semitones) while G6 → A6 is one whole tone (2 semitones). Pitch tracks the <i>ratio</i> of two frequencies: 262/65 ≈ 4, whereas 1760/1568 ≈ 1.12. <a href="asp-01.html">Part 1</a> covers pitch, octaves and the factor of 2 between them.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 200" role="img" aria-label="Two number lines. On a linear hertz axis from 0 to 2000 Hz, C2 to C4 spans 196 Hz and G6 to A6 spans 192 Hz, nearly the same. On a mel axis from 0 to 1500 mel, C2 to C4 spans 257 mel and G6 to A6 only 92 mel.">
+            <text class="d-t" x="40" y="22">In hertz (linear)</text>
+            <line class="d-ln" x1="40" y1="74" x2="640" y2="74"/>
+            <line class="d-ln" x1="40" y1="70" x2="40" y2="78"/><line class="d-ln" x1="190" y1="70" x2="190" y2="78"/><line class="d-ln" x1="340" y1="70" x2="340" y2="78"/><line class="d-ln" x1="490" y1="70" x2="490" y2="78"/><line class="d-ln" x1="640" y1="70" x2="640" y2="78"/>
+            <text class="d-al" x="40" y="93" text-anchor="middle">0</text><text class="d-al" x="190" y="93" text-anchor="middle">500</text><text class="d-al" x="340" y="93" text-anchor="middle">1000</text><text class="d-al" x="490" y="93" text-anchor="middle">1500</text><text class="d-al" x="640" y="93" text-anchor="middle">2000 Hz</text>
+            <path class="d-ln-acc" d="M59.6 62 V54 H118.5 V62"/>
+            <text class="d-s" x="89" y="46" text-anchor="middle" style="fill: var(--accent)">C2 → C4 · 196 Hz</text>
+            <circle class="pt-tree" cx="59.6" cy="74" r="5"/><circle class="pt-tree" cx="118.5" cy="74" r="5"/>
+            <path class="d-ln" d="M510.4 62 V54 H568 V62"/>
+            <text class="d-s" x="539.2" y="46" text-anchor="middle">G6 → A6 · 192 Hz</text>
+            <circle class="pt-new" cx="510.4" cy="74" r="5"/><circle class="pt-new" cx="568" cy="74" r="5"/>
+
+            <text class="d-t" x="40" y="122">In mel (perceptual)</text>
+            <line class="d-ln" x1="40" y1="170" x2="640" y2="170"/>
+            <line class="d-ln" x1="40" y1="166" x2="40" y2="174"/><line class="d-ln" x1="140" y1="166" x2="140" y2="174"/><line class="d-ln" x1="240" y1="166" x2="240" y2="174"/><line class="d-ln" x1="340" y1="166" x2="340" y2="174"/><line class="d-ln" x1="440" y1="166" x2="440" y2="174"/><line class="d-ln" x1="540" y1="166" x2="540" y2="174"/><line class="d-ln" x1="640" y1="166" x2="640" y2="174"/>
+            <text class="d-al" x="40" y="189" text-anchor="middle">0</text><text class="d-al" x="140" y="189" text-anchor="middle">250</text><text class="d-al" x="240" y="189" text-anchor="middle">500</text><text class="d-al" x="340" y="189" text-anchor="middle">750</text><text class="d-al" x="440" y="189" text-anchor="middle">1000</text><text class="d-al" x="540" y="189" text-anchor="middle">1250</text><text class="d-al" x="640" y="189" text-anchor="middle">1500 mel</text>
+            <path class="d-ln-acc" d="M80.3 158 V150 H183.1 V158"/>
+            <text class="d-s" x="131.7" y="142" text-anchor="middle" style="fill: var(--accent)">C2 → C4 · 257 mel</text>
+            <circle class="pt-tree" cx="80.3" cy="170" r="5"/><circle class="pt-tree" cx="183.1" cy="170" r="5"/>
+            <path class="d-ln" d="M569.9 158 V150 H606.6 V158"/>
+            <text class="d-s" x="588.3" y="142" text-anchor="middle">G6 → A6 · 92 mel</text>
+            <circle class="pt-new" cx="569.9" cy="170" r="5"/><circle class="pt-new" cx="606.6" cy="170" r="5"/>
+          </svg>
+        </div>
+        <figcaption><b>Same gap in hertz, different gap in pitch.</b> Both pairs from the experiment are about 200 Hz apart on a linear axis (top). On the mel scale (bottom) the first pair is 257 mel apart and the second only 92 mel, which matches what you hear. Mel values computed for these notes with the formula in the next section (not in the video).</figcaption>
+      </figure>
+    </section>
+
+    <section id="ideal">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=228s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 3:48</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=261s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 4:21 what's missing</a>
+        </div>
+        <h2>What an ideal audio feature needs</h2>
+      </div>
+      <p>He lists three properties of the feature we would most like to feed to machine learning and deep learning models.</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Property</th><th>Why</th><th>Spectrogram</th><th>Log-amplitude spectrogram</th><th>Mel spectrogram</th></tr></thead>
+          <tbody>
+            <tr><td>Time–frequency representation</td><td>See how the frequencies in a signal evolve over time</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+            <tr><td>Perceptually relevant amplitude</td><td>We perceive amplitude logarithmically</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+            <tr><td>Perceptually relevant frequency</td><td>We perceive frequency logarithmically</td><td>No</td><td>No</td><td><b>Yes</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A vanilla spectrogram already gives the first property. Converting its amplitude to decibels gives the second, which is the log-amplitude spectrogram of <a href="asp-06.html">Part 6</a>. No vanilla spectrogram gives the third. Mel spectrograms add it, and that is their whole point.</p>
+    </section>
+
+    <section id="mel-scale">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=298s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 4:58</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=365s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 6:05 equal distances</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=437s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 7:17 the formula</a>
+        </div>
+        <h2>The mel scale</h2>
+      </div>
+      <p>"Mel spectrogram" joins two words. Spectrogram you know. Mel refers to the <dfn>mel scale</dfn>, a perceptually informed scale for pitch. The slide plots it with frequency in hertz on the x-axis and frequency in mels on the y-axis. The curve climbs steeply at low frequencies and flattens at high ones: the mel scale is logarithmic in nature.</p>
+      <p>Being logarithmic is what makes it perceptually relevant. Equal distances on the mel scale have the same perceptual distance. Take two pairs of notes, 500 → 510 mel and 1000 → 1010 mel. The pitch step sounds the same in both pairs. In hertz that fails, as the experiment showed.</p>
+      <ul>
+        <li>The scale is standardized so that <b>1000 Hz = 1000 mel</b>.</li>
+        <li>It is empirical. Researchers arrived at it through psychological experiments, by trial and error.</li>
+        <li><i>Mel</i> is short for <i>melody</i>. Pitch is the main ingredient of a melody, along with rhythm.</li>
+      </ul>
+      <p>To move from hertz to mels there is an empirical formula, and its inverse takes you back. He stresses the logarithm more than the constants, and asks you to keep both formulas in mind, since building the filter bank uses them.</p>
+      <div class="eq">\[ m = 2595 \cdot \log_{10}\!\left(1 + \frac{f}{700}\right) \qquad\qquad f = 700\left(10^{\,m/2595} - 1\right) \]</div>
+      <p class="callout">Slide slip: the forward formula on slides 13 and 24 is printed with \(f/500\). The standard formula, and the inverse on the same slide, use 700. With 500, 1000 Hz would come out as 1238 mel instead of 1000. The logarithm is base 10, as the \(10^{m/2595}\) in the inverse shows.</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th class="num">\(f\) (Hz)</th><th class="num">100</th><th class="num">500</th><th class="num">1000</th><th class="num">2000</th><th class="num">4000</th><th class="num">8000</th><th class="num">11&nbsp;025</th></tr></thead>
+          <tbody><tr><td class="num">\(m\) (mel)</td><td class="num">150</td><td class="num">607</td><td class="num">1000</td><td class="num">1521</td><td class="num">2146</td><td class="num">2840</td><td class="num">3176</td></tr></tbody>
+        </table>
+      </div>
+      <p class="note">Not in the video: values from the formula. The same 1000 Hz step is worth less and less: 0 → 1000 Hz is 1000 mel, 1000 → 2000 Hz is 521 mel, and 7000 → 8000 Hz only 138 mel. His two pairs, 500 → 510 mel and 1000 → 1010 mel, are 390.9 → 400.6 Hz (9.7 Hz apart) and 1000.0 → 1015.2 Hz (15.2 Hz apart). The same perceived step needs a wider gap in hertz higher up.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 640 300" role="img" aria-label="The mel scale curve from 0 to 8000 Hz, rising steeply then flattening to 2840 mel. Equal steps of 500 mel project down to 391, 1000, 1949, 3429 and 5734 Hz, so the gaps in hertz widen. The point 1000 Hz equals 1000 mel is marked.">
+            <line class="d-ln" x1="70" y1="260" x2="610" y2="260"/>
+            <line class="d-ln" x1="70" y1="40" x2="70" y2="260"/>
+            <text class="d-al" x="70" y="277" text-anchor="middle">0</text><text class="d-al" x="137.5" y="277" text-anchor="middle">1000</text><text class="d-al" x="205" y="277" text-anchor="middle">2000</text><text class="d-al" x="272.5" y="277" text-anchor="middle">3000</text><text class="d-al" x="340" y="277" text-anchor="middle">4000</text><text class="d-al" x="407.5" y="277" text-anchor="middle">5000</text><text class="d-al" x="475" y="277" text-anchor="middle">6000</text><text class="d-al" x="542.5" y="277" text-anchor="middle">7000</text><text class="d-al" x="610" y="277" text-anchor="middle">8000</text>
+            <text class="d-s" x="340" y="295" text-anchor="middle">Frequency (Hz)</text>
+            <text class="d-al" x="62" y="264" text-anchor="end">0</text><text class="d-al" x="62" y="227.3" text-anchor="end">500</text><text class="d-al" x="62" y="190.7" text-anchor="end">1000</text><text class="d-al" x="62" y="154" text-anchor="end">1500</text><text class="d-al" x="62" y="117.3" text-anchor="end">2000</text><text class="d-al" x="62" y="80.7" text-anchor="end">2500</text><text class="d-al" x="62" y="44" text-anchor="end">3000</text>
+            <text class="d-s" x="18" y="150" text-anchor="middle" transform="rotate(-90 18 150)">Frequency (mel)</text>
+            <path class="d-ln d-dash" d="M70 223.3 H96.4 V260" style="stroke-width:1"/>
+            <path class="d-ln d-dash" d="M70 186.7 H137.5 V260" style="stroke-width:1"/>
+            <path class="d-ln d-dash" d="M70 150 H201.6 V260" style="stroke-width:1"/>
+            <path class="d-ln d-dash" d="M70 113.3 H301.4 V260" style="stroke-width:1"/>
+            <path class="d-ln d-dash" d="M70 76.7 H457.1 V260" style="stroke-width:1"/>
+            <polyline class="d-ln-acc" style="stroke-width:2.4" points="70.0,260.0 70.7,258.8 71.3,257.7 72.0,256.5 72.7,255.4 73.4,254.3 74.0,253.2 74.7,252.1 75.4,251.1 76.1,250.0 76.8,249.0 77.4,247.9 78.1,246.9 78.8,245.9 79.5,244.9 80.1,244.0 80.8,243.0 81.5,242.0 82.2,241.1 82.8,240.2 83.5,239.2 86.9,234.8 90.2,230.5 93.6,226.5 97.0,222.6 100.4,219.0 103.8,215.5 107.1,212.1 110.5,208.8 113.9,205.7 117.2,202.7 120.6,199.8 124.0,197.0 127.4,194.3 130.8,191.7 134.1,189.1 137.5,186.7 151.0,177.5 164.5,169.2 178.0,161.7 191.5,154.8 205.0,148.4 218.5,142.5 232.0,137.0 245.5,131.8 259.0,127.0 272.5,122.4 286.0,118.0 299.5,113.9 313.0,110.0 326.5,106.2 340.0,102.6 353.5,99.2 367.0,95.9 380.5,92.7 394.0,89.6 407.5,86.7 421.0,83.8 434.5,81.1 448.0,78.4 461.5,75.8 475.0,73.3 488.5,70.9 502.0,68.5 515.5,66.2 529.0,64.0 542.5,61.8 556.0,59.7 569.5,57.6 583.0,55.6 596.5,53.7 610.0,51.7"/>
+            <circle class="pt-tree" cx="96.4" cy="223.3" r="3.8"/><circle class="pt-tree" cx="201.6" cy="150" r="3.8"/><circle class="pt-tree" cx="301.4" cy="113.3" r="3.8"/><circle class="pt-tree" cx="457.1" cy="76.7" r="3.8"/>
+            <circle class="pt-new" cx="137.5" cy="186.7" r="5"/>
+            <line class="d-ln" x1="112" y1="139" x2="133" y2="181" style="stroke-width:1"/>
+            <text class="d-s" x="80" y="134">1000 Hz = 1000 mel</text>
+            <text class="d-s" x="100.4" y="254" style="fill: var(--accent)">391</text>
+            <text class="d-s" x="141.5" y="254" style="fill: var(--accent)">1000</text>
+            <text class="d-s" x="205.6" y="254" style="fill: var(--accent)">1949</text>
+            <text class="d-s" x="305.4" y="254" style="fill: var(--accent)">3429</text>
+            <text class="d-s" x="461.1" y="254" style="fill: var(--accent)">5734</text>
+            <text class="d-s" x="604" y="36" text-anchor="end">m = 2595 · log₁₀(1 + f / 700)</text>
+          </svg>
+        </div>
+        <figcaption><b>The mel scale, drawn to scale from the formula.</b> Equal steps of 500 mel (dashed) land at 391, 1000, 1949, 3429 and 5734 Hz. The steps in hertz grow (609, 949, 1480, 2305 Hz), so a fixed perceptual step covers more and more hertz as frequency rises. At 8000 Hz the curve reaches 2840 mel.</figcaption>
+      </figure>
+    </section>
+
+    <section id="recipe">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=500s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 8:20</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=562s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 9:22 the mel step</a>
+        </div>
+        <h2>Recipe for a mel spectrogram</h2>
+      </div>
+      <ol class="algo">
+        <li class="algo-title">Extracting a mel spectrogram</li>
+        <li>Extract the short-time Fourier transform.</li>
+        <li>Convert amplitude to decibels, a logarithmic representation of amplitude.</li>
+        <li>Convert frequencies to the mel scale.</li>
+      </ol>
+      <p>Steps 1 and 2 produce the vanilla log spectrogram from <a href="asp-06.html">Part 6</a>, so nothing is new there. Step 3 is the new part: take a spectrogram and re-express its frequencies in mels. It has three parts of its own, which the rest of the video breaks down one by one.</p>
+      <ol class="algo">
+        <li class="algo-title">Converting frequencies to the mel scale</li>
+        <li>Choose the number of mel bands.</li>
+        <li>Construct the mel filter banks.</li>
+        <li>Apply the mel filter banks to the spectrogram.</li>
+      </ol>
+      <p class="callout">The order of steps 2 and 3. The slide lists the decibel conversion before the mel step. V18's code applies the filter bank to the power spectrogram and converts to decibels last (<code>melspectrogram</code>, then <code>power_to_db</code>). Not in the video: that is the usual order, because each filter adds up power across bins, and adding decibel values would multiply the powers instead.</p>
+    </section>
+
+    <section id="n-bands">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=626s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 10:26</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=693s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 11:33 piano keys</a>
+        </div>
+        <h2>How many mel bands?</h2>
+      </div>
+      <p>The number of mel bands is the fundamental parameter of a mel spectrogram, and papers in AI audio and music information retrieval report it. 40 is fine, 60 is fine, and you also find values near 90, or even 128. The slide's answer: <q>It depends on the problem!</q></p>
+      <p>He compares it to asking which learning rate to use. There is no single answer, so you try a few values and see what works best. The number of mel bands is a hyperparameter: vary it and watch its effect on your machine learning or deep learning model. In practice it usually lands between 40 and about 120 to 130.</p>
+      <p>A heuristic for why such numbers make sense: a piano keyboard has 88 keys, which reflects how finely we resolve and represent pitch in Western music. A mel band is a perceptually relevant range of frequencies, so band counts of the same order of magnitude as the number of notes we use are reasonable.</p>
+    </section>
+
+    <section id="filter-banks">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=755s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 12:35</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=818s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 13:38 steps 1–3</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=942s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 15:42 rounding</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=980s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 16:20 triangles</a>
+        </div>
+        <h2>Building the mel filter bank in five steps</h2>
+      </div>
+      <p>The filter bank is where mel bands become concrete. Building it takes several steps, though none is hard. He explains them without maths or code and recommends implementing them yourself, as a check that you understand each one precisely.</p>
+      <ol class="algo">
+        <li class="algo-title">Constructing a mel filter bank with n bands</li>
+        <li>Take the lowest and highest frequency to consider, from the range of the STFT, and convert both to mels with \(m(f)\).</li>
+        <li>Between them, create equally spaced points on the mel scale, one per band. These are the band centres.</li>
+        <li>Convert the points back to hertz with \(f(m)\). They are now the centre frequencies of the mel bands.</li>
+        <li>Round each centre frequency to the nearest frequency bin.</li>
+        <li>Create a triangular filter for each band.</li>
+      </ol>
+      <p>Steps 2 and 3 are easiest to see with six bands. The points sit at equal intervals in mel between the lowest and highest mel frequency. The slide's sketch has eight points: the two ends plus the six centres between them. The ends matter because each triangle reaches from the previous centre to the next one, so the first and last triangles need them as outer feet. In general, \(n\) bands use \(n + 2\) points.</p>
+      <p>Why round in step 4? We deal with discrete signals, so the frequency axis does not have perfect resolution. The STFT only has bins at fixed frequencies, set by its frame size, so each centre has to snap to the nearest bin that exists.</p>
+      <div class="eq">\[ k = \operatorname{round}\!\left(\frac{f \cdot K}{\mathrm{sr}}\right), \qquad \text{bins are } \frac{\mathrm{sr}}{K} \text{ Hz apart} \]</div>
+      <p class="note">Not in the video: the formula for step 4, with frame size \(K\) and sample rate sr. With sr = 22&nbsp;050 Hz and \(K = 2048\) the bins are 10.77 Hz apart, and a centre at 2010 Hz goes to bin 187 (2013 Hz).</p>
+
+      <h3>Reading a filter bank <a class="ts" style="vertical-align: 3px; margin-left: 6px;" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1043s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 17:23</a></h3>
+      <p>The slide draws a six-band filter bank between 1000 and 8000 Hz. Frequency runs along the x-axis, in hertz below and in mels above. The y-axis is a <dfn>weight</dfn> between 0 and 1. These are filters. A weight of 1 leaves that frequency untouched, a weight below 1 damps it by scaling it down, and a weight of 0 mutes it.</p>
+      <div class="tbl-wrap">
+        <table class="mini">
+          <thead><tr><th>Band</th><th class="num">Centre (mel)</th><th class="num">Centre (Hz)</th><th class="num">Starts at (Hz)</th><th class="num">Ends at (Hz)</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="num">1263</td><td class="num">1447</td><td class="num">1000</td><td class="num">2010</td></tr>
+            <tr><td>2</td><td class="num">1526</td><td class="num">2010</td><td class="num">1447</td><td class="num">2722</td></tr>
+            <tr><td>3</td><td class="num">1789</td><td class="num">2722</td><td class="num">2010</td><td class="num">3621</td></tr>
+            <tr><td>4</td><td class="num">2051</td><td class="num">3621</td><td class="num">2722</td><td class="num">4757</td></tr>
+            <tr><td>5</td><td class="num">2314</td><td class="num">4757</td><td class="num">3621</td><td class="num">6190</td></tr>
+            <tr><td>6</td><td class="num">2577</td><td class="num">6190</td><td class="num">4757</td><td class="num">8000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The mel centres are the ones printed on the slide. The hertz values are computed here with \(f(m)\).</p>
+      <p>He picks band 2. Its centre is at 1526 mel, which he reads as about 2000 Hz (2010 Hz with the formula). Consecutive centres are always the same distance apart in mel, here about 263 mel. In hertz the gaps grow from 447 Hz to 1810 Hz. That is the whole point: towards high frequencies the bands have to spread out to cover the same perceptual distance.</p>
+
+      <h3>One triangular filter <a class="ts" style="vertical-align: 3px; margin-left: 6px;" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1182s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 19:42</a></h3>
+      <p>To build the filter for band 2:</p>
+      <ul>
+        <li>its centre, at 1526 mel, gets weight 1;</li>
+        <li>its lower end is the centre of the previous band (band 1) and its upper end is the centre of the next band (band 3); both ends get weight 0, as does every frequency outside them, so the signal there is muted for this band;</li>
+        <li>straight lines join each end to the centre, which gives a triangle.</li>
+      </ul>
+      <p>Do the same for the other bands and you have the whole mel filter bank, a row of overlapping triangular filters. Its job is to be applied to an ordinary spectrogram, filtering the frequencies so that they are expressed in mel bands instead of hertz.</p>
+      <p class="note">Not in the video: the same triangle as a formula. Let \(b_0, b_1, \dots, b_{n+1}\) be the bins of the \(n + 2\) points after rounding. The weight of band \(i\) at bin \(k\) is</p>
+      <div class="eq">\[ M(i,k) = \begin{cases} \dfrac{k - b_{i-1}}{b_i - b_{i-1}} & b_{i-1} \le k \le b_i \\ \dfrac{b_{i+1} - k}{b_{i+1} - b_i} & b_i \le k \le b_{i+1} \\ 0 & \text{otherwise} \end{cases} \]</div>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 360" role="img" aria-label="Three rows. Top: eight points equally spaced on a mel axis from 1000 to 2840 mel, two ends and six centres. Middle: the same points converted to hertz, from 1000 to 8000 Hz, spreading out towards high frequencies. Bottom: six overlapping triangular filters on the hertz axis, each rising from the previous centre to weight 1 at its own centre and falling to 0 at the next centre; band 2 is shaded.">
+            <text class="d-t" x="10" y="46">Steps 1–2</text>
+            <text class="d-s" x="10" y="62">equal steps in mel</text>
+            <line class="d-ln" x1="140" y1="50" x2="640" y2="50"/>
+            <text class="d-al" x="140" y="37" text-anchor="middle">1000</text><text class="d-al" x="211.4" y="37" text-anchor="middle">1263</text><text class="d-al" x="282.9" y="37" text-anchor="middle">1526</text><text class="d-al" x="354.3" y="37" text-anchor="middle">1789</text><text class="d-al" x="425.7" y="37" text-anchor="middle">2051</text><text class="d-al" x="497.1" y="37" text-anchor="middle">2314</text><text class="d-al" x="568.6" y="37" text-anchor="middle">2577</text><text class="d-al" x="640" y="37" text-anchor="middle">2840</text>
+            <text class="d-al" x="652" y="54">mel</text>
+
+            <line class="d-ln-mut" x1="140" y1="55" x2="140" y2="117"/><line class="d-ln-mut" x1="211.4" y1="55" x2="171.9" y2="117"/><line class="d-ln-mut" x1="282.9" y1="55" x2="212.1" y2="117"/><line class="d-ln-mut" x1="354.3" y1="55" x2="263" y2="117"/><line class="d-ln-mut" x1="425.7" y1="55" x2="327.2" y2="117"/><line class="d-ln-mut" x1="497.1" y1="55" x2="408.4" y2="117"/><line class="d-ln-mut" x1="568.6" y1="55" x2="510.7" y2="117"/><line class="d-ln-mut" x1="640" y1="55" x2="640" y2="117"/>
+
+            <circle class="pt-new" cx="140" cy="50" r="5"/><circle class="pt-tree" cx="211.4" cy="50" r="5"/><circle class="pt-tree" cx="282.9" cy="50" r="5"/><circle class="pt-tree" cx="354.3" cy="50" r="5"/><circle class="pt-tree" cx="425.7" cy="50" r="5"/><circle class="pt-tree" cx="497.1" cy="50" r="5"/><circle class="pt-tree" cx="568.6" cy="50" r="5"/><circle class="pt-new" cx="640" cy="50" r="5"/>
+
+            <text class="d-t" x="10" y="118">Step 3</text>
+            <text class="d-s" x="10" y="134">back to hertz</text>
+            <line class="d-ln" x1="140" y1="122" x2="640" y2="122"/>
+            <circle class="pt-new" cx="140" cy="122" r="5"/><circle class="pt-tree" cx="171.9" cy="122" r="5"/><circle class="pt-tree" cx="212.1" cy="122" r="5"/><circle class="pt-tree" cx="263" cy="122" r="5"/><circle class="pt-tree" cx="327.2" cy="122" r="5"/><circle class="pt-tree" cx="408.4" cy="122" r="5"/><circle class="pt-tree" cx="510.7" cy="122" r="5"/><circle class="pt-new" cx="640" cy="122" r="5"/>
+            <text class="d-al" x="146" y="141" text-anchor="end">1000</text><text class="d-al" x="171.9" y="141" text-anchor="middle">1447</text><text class="d-al" x="212.1" y="141" text-anchor="middle">2010</text><text class="d-al" x="263" y="141" text-anchor="middle">2722</text><text class="d-al" x="327.2" y="141" text-anchor="middle">3621</text><text class="d-al" x="408.4" y="141" text-anchor="middle">4757</text><text class="d-al" x="510.7" y="141" text-anchor="middle">6190</text><text class="d-al" x="640" y="141" text-anchor="middle">8000</text>
+            <text class="d-al" x="652" y="126">Hz</text>
+
+            <line class="d-ln-mut d-dash" x1="171.9" y1="148" x2="171.9" y2="192"/><line class="d-ln-mut d-dash" x1="212.1" y1="148" x2="212.1" y2="192"/><line class="d-ln-mut d-dash" x1="263" y1="148" x2="263" y2="192"/><line class="d-ln-mut d-dash" x1="327.2" y1="148" x2="327.2" y2="192"/><line class="d-ln-mut d-dash" x1="408.4" y1="148" x2="408.4" y2="192"/><line class="d-ln-mut d-dash" x1="510.7" y1="148" x2="510.7" y2="192"/>
+
+            <text class="d-t" x="10" y="262">Step 5</text>
+            <text class="d-s" x="10" y="278">triangular filters</text>
+            <line class="d-rule" x1="140" y1="210" x2="640" y2="210"/><line class="d-rule" x1="140" y1="270" x2="640" y2="270"/>
+            <text class="d-al" x="134" y="214" text-anchor="end">1</text><text class="d-al" x="134" y="274" text-anchor="end">0.5</text><text class="d-al" x="134" y="334" text-anchor="end">0</text>
+            <text class="d-al" x="134" y="198" text-anchor="end">weight</text>
+            <text class="d-al" x="171.9" y="203" text-anchor="middle">1263</text><text class="d-al" x="212.1" y="203" text-anchor="middle">1526</text><text class="d-al" x="263" y="203" text-anchor="middle">1789</text><text class="d-al" x="327.2" y="203" text-anchor="middle">2051</text><text class="d-al" x="408.4" y="203" text-anchor="middle">2314</text><text class="d-al" x="510.7" y="203" text-anchor="middle">2577</text>
+            <polygon points="171.9,330 212.1,210 263,330" style="fill: var(--accent-soft); stroke: none"/>
+            <polyline class="d-ln" points="140,330 171.9,210 212.1,330"/>
+            <polyline class="d-ln" points="212.1,330 263,210 327.2,330"/>
+            <polyline class="d-ln" points="263,330 327.2,210 408.4,330"/>
+            <polyline class="d-ln" points="327.2,330 408.4,210 510.7,330"/>
+            <polyline class="d-ln" points="408.4,330 510.7,210 640,330"/>
+            <polyline class="d-ln-acc" points="171.9,330 212.1,210 263,330"/>
+            <line class="d-ln" x1="140" y1="330" x2="640" y2="330"/>
+            <text class="d-al" x="140" y="349" text-anchor="middle">1000</text><text class="d-al" x="211.4" y="349" text-anchor="middle">2000</text><text class="d-al" x="282.9" y="349" text-anchor="middle">3000</text><text class="d-al" x="354.3" y="349" text-anchor="middle">4000</text><text class="d-al" x="425.7" y="349" text-anchor="middle">5000</text><text class="d-al" x="497.1" y="349" text-anchor="middle">6000</text><text class="d-al" x="568.6" y="349" text-anchor="middle">7000</text><text class="d-al" x="640" y="349" text-anchor="middle">8000</text>
+            <text class="d-al" x="662" y="349">Hz</text>
+          </svg>
+        </div>
+        <figcaption><b>The slide's six-band example, step by step.</b> Eight points are equally spaced in mel: the two ends (outlined dots) and the six centres (solid dots). Converted to hertz they spread out. Each centre becomes the peak of a triangle that falls to 0 at the neighbouring centres; band 2 is shaded. Step 4, rounding to bins, moves each point by at most half a bin (5.4 Hz at \(K = 2048\), sr = 22&nbsp;050 Hz), too little to see here.</figcaption>
+      </figure>
+
+      <figure id="fb-fig">
+        <div class="controls">
+          <label for="fb-n">Mel bands</label>
+          <input type="range" id="fb-n" min="2" max="40" step="1" value="6">
+          <output id="fb-n-out" for="fb-n">6</output>
+          <label for="fb-k">Frame size K</label>
+          <input type="range" id="fb-k" min="8" max="12" step="1" value="11">
+          <output id="fb-k-out" for="fb-k">2048</output>
+          <label class="check"><input type="checkbox" id="fb-round" checked>Round centres to bins (step 4)</label>
+          <label class="check"><input type="checkbox" id="fb-melx">Mel x-axis</label>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Matrix M (bands × bins)</span><span class="v mine" id="fb-shape">–</span></div>
+          <div><span class="k">Centre spacing</span><span class="v" id="fb-step">–</span></div>
+          <div><span class="k">Bin spacing sr/K</span><span class="v" id="fb-bin">–</span></div>
+          <div><span class="k">Narrowest filter</span><span class="v" id="fb-narrow">–</span></div>
+        </div>
+        <div class="status" id="fb-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="fb-svg" viewBox="0 0 640 282" role="img" aria-label="A mel filter bank for a 22&nbsp;050 Hz signal from 0 to 11&nbsp;025 Hz: overlapping triangular filters, narrow at low frequencies and wide at high ones on a hertz axis, all the same width on a mel axis. Dashed outlines show the exact triangles; solid lines show the weights at the STFT's bins."></svg></div>
+        <figcaption><b>Build a mel filter bank.</b> Sample rate 22&nbsp;050 Hz, range 0 to 11&nbsp;025 Hz, centres from V17's formula. Solid lines are the rows of \(M\): weights at the STFT's bins (tick marks along the axis when \(K \le 512\)). Dashed outlines are the exact triangles. Switch to a mel x-axis and every triangle has the same width (its sides bend slightly, because the filters are straight lines in hertz). With many bands and a small frame size, the low centres round onto the same bin and their triangles collapse. Try 40 bands at \(K = 256\).</figcaption>
+      </figure>
+    </section>
+
+    <section id="fb-matrix">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1312s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 21:52</a>
+        </div>
+        <h2>The filter bank as a matrix</h2>
+      </div>
+      <p>Digital signal processing and machine learning do not compute with pictures. They use maths, mostly linear algebra. So the filter bank is stored as a matrix, a two-dimensional array \(M\).</p>
+      <div class="result">
+        <span class="lbl">Shape of the mel filter bank</span>
+        \[ M:\quad (\#\text{bands},\; K/2 + 1) \]
+        <p>One row per mel band (six in the example) and one column per frequency bin, where \(K\) is the frame size. Row \(i\) is triangle \(i\) sampled at every bin, so most of its entries are 0.</p>
+      </div>
+      <p class="note">He describes the number of columns as "the Nyquist frequency". Strictly, \(K/2 + 1\) is the number of frequency bins from 0 Hz up to and including the Nyquist frequency \(\mathrm{sr}/2\) (<a href="asp-05.html">Part 5</a>).</p>
+    </section>
+
+    <section id="apply">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1374s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 22:54</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1440s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 24:00 sizes match</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1541s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 25:41 the result</a>
+        </div>
+        <h2>Applying the filter bank is a matrix product</h2>
+      </div>
+      <p>The last step of the conversion applies \(M\) to the spectrogram, and linear algebra does the work. As in <a href="asp-06.html">Part 6</a>, the spectrogram is also a matrix \(Y\), with one row per frequency bin and one column per frame (temporal bin):</p>
+      <div class="eq">\[ Y:\quad (K/2 + 1,\; \#\text{frames}) \]</div>
+      <p>The number of columns of \(M\) equals the number of rows of \(Y\), which is exactly the condition for multiplying them. So, mathematically, applying mel filter banks to a spectrogram means the matrix product \(MY\), and the result is the mel spectrogram. He leaves the mechanics of matrix multiplication to a separate linear algebra video.</p>
+      <div class="result">
+        <span class="lbl">Mel spectrogram</span>
+        \[ \text{Mel} = M\,Y, \qquad (\#\text{bands},\; K/2 + 1)\cdot(K/2 + 1,\; \#\text{frames}) = (\#\text{bands},\; \#\text{frames}) \]
+        <p>As many rows as the bands you chose, as many columns as the original spectrogram had frames.</p>
+      </div>
+      <p>This multiplication is what converts the frequency axis from hertz to mel bands, and those bands are perceptually relevant for pitch.</p>
+      <p class="note">Not in the video: one entry of the product is a weighted sum. For band \(i\) and frame \(t\),</p>
+      <div class="eq">\[ \text{Mel}(i,t) = \sum_{k=0}^{K/2} M(i,k)\,Y(k,t). \]</div>
+      <p class="note">Row \(i\) of \(M\) is zero outside triangle \(i\), so this adds up the power of frame \(t\) in the bins under that triangle, each weighted by the triangle's height there.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 300" role="img" aria-label="Matrix product. M, the filter bank, is short and wide: bands by K over 2 plus 1. Y, the power spectrogram, is tall: K over 2 plus 1 by frames. Their product is the mel spectrogram: bands by frames. Row i of M times column t of Y gives entry i, t.">
+            <text class="d-t" x="126" y="98" text-anchor="middle">M · filter bank</text>
+            <rect class="d-box" x="16" y="110" width="220" height="70"/>
+            <rect class="d-box-acc" x="16" y="134" width="220" height="12"/>
+            <text class="d-s" x="126" y="200" text-anchor="middle">(# bands, K/2 + 1)</text>
+            <text class="d-al" x="126" y="216" text-anchor="middle">V18: (10, 1025)</text>
+            <text class="d-s" x="126" y="236" text-anchor="middle" style="fill: var(--accent)">row i = triangle i</text>
+
+            <text class="d-h" x="256" y="150" text-anchor="middle">×</text>
+
+            <text class="d-t" x="326" y="28" text-anchor="middle">Y · power spectrogram</text>
+            <rect class="d-box" x="276" y="40" width="100" height="220"/>
+            <rect class="d-box-acc" x="316" y="40" width="12" height="220"/>
+            <text class="d-s" x="326" y="278" text-anchor="middle">(K/2 + 1, # frames)</text>
+            <text class="d-al" x="326" y="294" text-anchor="middle">V18: (1025, 342)</text>
+
+            <text class="d-h" x="396" y="150" text-anchor="middle">=</text>
+
+            <text class="d-t" x="466" y="98" text-anchor="middle">M Y · mel spectrogram</text>
+            <rect class="d-box" x="416" y="110" width="100" height="70"/>
+            <rect class="d-box-acc" x="456" y="134" width="12" height="12"/>
+            <text class="d-s" x="466" y="200" text-anchor="middle">(# bands, # frames)</text>
+            <text class="d-al" x="466" y="216" text-anchor="middle">V18: (10, 342)</text>
+            <text class="d-s" x="466" y="236" text-anchor="middle" style="fill: var(--accent)">entry (i, t)</text>
+
+            <text class="d-t" x="540" y="128">entry (i, t) =</text>
+            <text class="d-s" x="540" y="146">Σₖ M(i, k) · Y(k, t)</text>
+            <text class="d-s" x="540" y="164">frame t's power,</text>
+            <text class="d-s" x="540" y="180">weighted by triangle i</text>
+          </svg>
+        </div>
+        <figcaption><b>Mel spectrogram = M Y</b> (shapes not to scale). The inner sizes match: \(M\) has one column per frequency bin and \(Y\) one row per bin, \(K/2 + 1\) of each. Row \(i\) of \(M\) (one triangle) meets column \(t\) of \(Y\) (one frame's spectrum) to give one entry of the mel spectrogram. The numbers are V18's: 10 bands, \(K = 2048\), 342 frames.</figcaption>
+      </figure>
+    </section>
+
+    <section id="mel-view">
+      <div class="sec-head">
+        <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1604s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 26:44</a>
+        <h2>What a mel spectrogram looks like</h2>
+      </div>
+      <p>A mel spectrogram is a matrix, so it is drawn as a heatmap, just like a spectrogram. Time runs along the x-axis and frequency up the y-axis. The rows are what changed: each is a mel band instead of a linear frequency bin. The colour of each point shows how present that mel band is at that moment.</p>
+      <p>Conceptually nothing else is different. Only the frequency axis has changed, and it now follows the way we perceive pitch.</p>
+      <p class="note">On the slide's example, a 15-second clip, the labels 512, 1024, 2048 and 4096 Hz sit almost evenly up the frequency axis. On a linear axis the gap from 2048 to 4096 Hz would be four times the gap from 512 to 1024 Hz.</p>
+    </section>
+
+    <section id="uses">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1666s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 27:46</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1730s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 28:50 up next</a>
+        </div>
+        <h2>Why mel spectrograms matter</h2>
+      </div>
+      <p>Mel spectrograms are used extensively in AI audio research and in real-world applications. Many audio classification papers use them, and so does a lot of music information retrieval and AI music research. The slide's examples:</p>
+      <ul>
+        <li>audio classification;</li>
+        <li>automatic mood recognition;</li>
+        <li>music genre classification;</li>
+        <li>music instrument classification;</li>
+        <li>and many more.</li>
+      </ul>
+      <p>V18 extracts mel spectrograms and mel filter banks with Python and librosa, whose utility functions save a lot of time. MFCCs in <a href="asp-08.html">Part 8</a> start from the log-mel spectrogram built here.</p>
+    </section>
+
+    <!-- ============ V18 ============ -->
+    <section id="v18-load">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=0s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 0:00</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=67s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 1:07 load</a>
+        </div>
+        <h2>Setup: load the C major scale</h2>
+      </div>
+      <p>The notebook imports <code>os</code>, librosa, <code>IPython.display</code> to play audio and matplotlib to plot. It then builds the path to the audio file and plays it. This is the scale from the vanilla spectrogram notebook of <a href="asp-06.html">Part 6</a>: a simple C major scale on piano, followed by a second repetition of the same pattern.</p>
+      <div class="code-cap">Notebook · imports and loading</div>
+<pre class="codeblock"><code><span class="kw">import</span> os
+<span class="kw">import</span> librosa
+<span class="kw">import</span> IPython.display <span class="kw">as</span> ipd
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+
+BASE_FOLDER = "../audio_resources/"
+scale_file = os.path.join(BASE_FOLDER, "scale.wav")
+
+ipd.Audio(scale_file)                  <span class="cm"># audio player: C major scale on piano, twice</span>
+
+<span class="cm"># load audio files with librosa</span>
+scale, sr = librosa.load(scale_file)   <span class="cm"># sr = 22050, librosa's default</span></code></pre>
+      <p><code>librosa.load</code> returns the signal as a NumPy array and the sample rate. librosa's default sample rate is 22&nbsp;050 Hz.</p>
+      <p class="note">Not in the video: <code>scale.wav</code> is a 7.93-second stereo file recorded at 44.1 kHz. <code>librosa.load</code> mixes it to mono and resamples it to 22&nbsp;050 Hz, so <code>scale</code> holds 174&nbsp;943 samples.</p>
+    </section>
+
+    <section id="v18-filters">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=98s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 1:38</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=163s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 2:43 shape</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=259s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 4:19 plot</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=324s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 5:24 reading it</a>
+        </div>
+        <h2>Mel filter banks with librosa.<wbr>filters.<wbr>mel</h2>
+      </div>
+      <p>Before the mel spectrogram itself, he shows the filter bank, which is the key to getting there: extract a vanilla spectrogram, multiply the filter bank by it, and the result is the mel spectrogram. librosa has a utility function that carries out all five construction steps from V17 and returns the whole bank. He passes the frame size (2048), the sample rate and the number of mel bands (10).</p>
+      <div class="code-cap">Notebook · mel filter banks</div>
+<pre class="codeblock"><code>filter_banks = librosa.filters.mel(n_fft=2048, sr=22050, n_mels=10)
+
+filter_banks.shape
+<span class="cm"># (10, 1025)</span></code></pre>
+      <p>The first cell prints nothing, but <code>filter_banks</code> now holds the matrix \(M\). Its shape checks out against V17: 10 rows, one per mel band, and \(2048/2 + 1 = 1025\) columns, one per frequency bin.</p>
+      <p class="note"><code>n_fft</code> is librosa's name for the frame size \(K\). Not in the video: the notebook passes every argument by keyword, which librosa 0.10 and later require for this function.</p>
+
+      <h3>Visualizing the filter bank</h3>
+      <p>The weight-against-frequency picture from V17 is one view. Another is to treat the matrix as an image with <code>librosa.display.specshow</code>. It is meant for spectrogram-like data, but it can display any two-dimensional array, and the filter bank is one.</p>
+      <div class="code-cap">Notebook · plotting the filter bank</div>
+<pre class="codeblock"><code>plt.figure(figsize=(25, 10))
+librosa.display.specshow(filter_banks,
+                         sr=sr,
+                         x_axis="linear")
+plt.colorbar(format="%+2.f")
+plt.show()</code></pre>
+      <p>The x-axis is frequency in hertz, linear from 0 to 11&nbsp;025 Hz. The y-axis holds the 10 mel bands, one horizontal strip each, and he counts them. Colour shows a band's weight at each frequency. He says the brighter the colour, the closer the weight is to 1. With librosa's default normalization, brighter means closer to that band's own peak, which is well below 1 (see the note below). In band 2, for instance, the brightest point is the centre frequency, the colour fades on both sides as the weight drops, and outside the band's ends it is black, weight 0. Each strip is a triangular filter seen from above. Low bands are narrow and high bands wide.</p>
+      <div class="callout">
+        <p>Not in the video: librosa's defaults differ from V17's recipe in three ways.</p>
+        <ul>
+          <li><b>Mel formula.</b> With <code>htk=False</code> (the default) librosa uses Slaney's version of the mel scale: linear below 1000 Hz and logarithmic above, in different units (1000 Hz is 15). <code>htk=True</code> gives V17's \(2595\log_{10}(1 + f/700)\).</li>
+          <li><b>Normalization.</b> <code>norm="slaney"</code> divides each triangle by its width so that every band has the same area. The peaks are then far below 1: about 0.0033 for band 1, falling to 0.0004 for band 10 here. That is why the high, wide bands look dim in the notebook's plot, and why every colour-bar label rounds to +0 with the format <code>"%+2.f"</code>. <code>norm=None</code> gives the 0-to-1 triangles of the slides.</li>
+          <li><b>No rounding.</b> librosa evaluates each triangle at the exact frequency of every bin instead of snapping the centres to bins (step 4).</li>
+        </ul>
+      </div>
+<pre class="codeblock"><code><span class="cm"># Not in the video: the V17 recipe's mel formula and 0-to-1 triangles</span>
+filter_banks_htk = librosa.filters.mel(sr=22050, n_fft=2048, n_mels=10, htk=True, norm=None)</code></pre>
+      <p class="note">Not in the video: on an older librosa where <code>librosa.display</code> is missing after <code>import librosa</code>, add <code>import librosa.display</code>.</p>
+    </section>
+
+    <section id="v18-melspec">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=388s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 6:28</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=451s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 7:31 parameters</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=512s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 8:32 shape</a>
+        </div>
+        <h2>Mel spectrograms with librosa.<wbr>feature.<wbr>melspectrogram</h2>
+      </div>
+      <p>Computing a mel spectrogram by hand is a convoluted process: extract a vanilla spectrogram, create a mel filter bank, apply it. <code>librosa.feature.melspectrogram</code> does all three under the hood. So it takes the information for both jobs: the signal, the sample rate, the frame size and the hop length for the spectrogram, and the number of mel bands for the filter bank. He starts with 90 bands.</p>
+      <div class="code-cap">Notebook · extracting the mel spectrogram (the video's first run)</div>
+<pre class="codeblock"><code>mel_spectrogram = librosa.feature.melspectrogram(y=scale, sr=sr, n_fft=2048, hop_length=512, n_mels=90)
+
+mel_spectrogram.shape
+<span class="cm"># (90, 342)</span></code></pre>
+      <p>The result is again a two-dimensional array. The 90 rows match the number of mel bands and the 342 columns are the frames, or temporal bins, extracted from the signal.</p>
+      <p class="note">The notebook in the repository keeps the value he ends with, <code>n_mels=10</code>, and shows <code>(10, 342)</code>. In the video the first run uses 90.</p>
+      <p class="note">Not in the video: 342 = 1 + ⌊174&nbsp;943 / 512⌋. librosa pads \(K/2\) samples onto each end of the signal before framing (<code>center=True</code>), so that each frame is centred on its time stamp. The count \((\text{samples} - K)/H + 1\) from Part 6 would give 338. By default <code>melspectrogram</code> also squares the STFT magnitudes (<code>power=2.0</code>), so it returns a power mel spectrogram.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 680 190" role="img" aria-label="Pipeline. The signal scale, 174&nbsp;943 samples, goes through the STFT with n_fft 2048 and hop length 512 to a complex matrix of shape 1025 by 342, then is squared in magnitude to the power spectrogram Y, then multiplied by the mel filter bank M to give a mel spectrogram of shape n_mels by 342. These three steps are inside librosa.feature.melspectrogram. power_to_db then gives the log-mel spectrogram, same shape.">
+            <defs><marker id="asp07-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <rect class="d-off" x="136" y="40" width="408" height="120" rx="8"/>
+            <text class="d-al" x="140" y="33">librosa.feature.melspectrogram(y, sr, n_fft, hop_length, n_mels)</text>
+            <rect class="d-box" x="8" y="70" width="112" height="76" rx="6"/>
+            <text class="d-t" x="64" y="92" text-anchor="middle">signal</text><text class="d-al" x="64" y="108" text-anchor="middle">scale</text><text class="d-al" x="64" y="124" text-anchor="middle">174&nbsp;943</text><text class="d-al" x="64" y="138" text-anchor="middle">samples</text>
+            <rect class="d-box" x="144" y="70" width="112" height="76" rx="6"/>
+            <text class="d-t" x="200" y="92" text-anchor="middle">STFT</text><text class="d-al" x="200" y="108" text-anchor="middle">n_fft=2048</text><text class="d-al" x="200" y="124" text-anchor="middle">hop_length=512</text><text class="d-al" x="200" y="138" text-anchor="middle">(1025, 342)</text>
+            <rect class="d-box" x="280" y="70" width="112" height="76" rx="6"/>
+            <text class="d-t" x="336" y="92" text-anchor="middle">|S|²</text><text class="d-al" x="336" y="108" text-anchor="middle">power</text><text class="d-al" x="336" y="124" text-anchor="middle">spectrogram Y</text><text class="d-al" x="336" y="138" text-anchor="middle">(1025, 342)</text>
+            <rect class="d-box-acc" x="416" y="70" width="112" height="76" rx="6"/>
+            <text class="d-t" x="472" y="92" text-anchor="middle">M Y</text><text class="d-al" x="472" y="108" text-anchor="middle">mel filter</text><text class="d-al" x="472" y="124" text-anchor="middle">bank M</text><text class="d-al" x="472" y="138" text-anchor="middle">(n_mels, 342)</text>
+            <rect class="d-box" x="552" y="70" width="112" height="76" rx="6"/>
+            <text class="d-t" x="608" y="92" text-anchor="middle">power_to_db</text><text class="d-al" x="608" y="108" text-anchor="middle">10·log₁₀</text><text class="d-al" x="608" y="124" text-anchor="middle">log-mel</text><text class="d-al" x="608" y="138" text-anchor="middle">(n_mels, 342)</text>
+            <line class="d-ln" x1="121" y1="108" x2="142" y2="108" marker-end="url(#asp07-ah)"/>
+            <line class="d-ln" x1="257" y1="108" x2="278" y2="108" marker-end="url(#asp07-ah)"/>
+            <line class="d-ln" x1="393" y1="108" x2="414" y2="108" marker-end="url(#asp07-ah)"/>
+            <line class="d-ln" x1="529" y1="108" x2="550" y2="108" marker-end="url(#asp07-ah)"/>
+            <text class="d-al" x="64" y="168" text-anchor="middle">librosa.load</text>
+            <text class="d-al" x="608" y="168" text-anchor="middle">librosa.power_to_db</text>
+            <text class="d-s" x="340" y="180" text-anchor="middle">M has shape (n_mels, 1025); n_mels = 90, then 10</text>
+          </svg>
+        </div>
+        <figcaption><b>What the two librosa calls do</b>, with the shapes for <code>scale.wav</code>. The dashed box is <code>melspectrogram</code>: STFT, power, filter bank. The decibel conversion is a separate call. Shapes follow V18's parameters; the inside of <code>melspectrogram</code> is taken from librosa's documentation (not in the video).</figcaption>
+      </figure>
+<pre class="codeblock"><code><span class="cm"># Not in the video: the same result built by hand, as in V17</span>
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+S = librosa.stft(scale, n_fft=2048, hop_length=512)    <span class="cm"># (1025, 342), complex</span>
+Y = np.abs(S) ** 2                                       <span class="cm"># power spectrogram</span>
+M = librosa.filters.mel(sr=sr, n_fft=2048, n_mels=90)    <span class="cm"># (90, 1025)</span>
+np.allclose(M @ Y, mel_spectrogram)                      <span class="cm"># True</span></code></pre>
+    </section>
+
+    <section id="v18-db">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=546s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 9:06</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=578s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 9:38 same shape</a>
+        </div>
+        <h2>From power to decibels: the log-mel spectrogram</h2>
+      </div>
+      <p>Next, move from power to decibels by taking a logarithm. This turns the mel spectrogram into a <dfn>log-mel spectrogram</dfn>. He calls this step very important if you want to use mel spectrograms, for the same reason as with vanilla spectrograms: we perceive amplitude logarithmically. The transformation acts on each element of the matrix, so the shape does not change.</p>
+      <div class="code-cap">Notebook · power to decibels</div>
+<pre class="codeblock"><code>log_mel_spectrogram = librosa.power_to_db(mel_spectrogram)
+
+log_mel_spectrogram.shape
+<span class="cm"># (90, 342)</span></code></pre>
+      <p class="note">Not in the video: <code>power_to_db</code> computes, element by element,</p>
+      <div class="eq">\[ \text{log-mel}(i,t) = 10 \log_{10}\frac{\text{Mel}(i,t)}{\text{ref}}, \qquad \text{ref} = 1 \text{ by default}, \]</div>
+      <p class="note">and clips anything more than 80 dB below the largest value (<code>top_db=80</code>).</p>
+    </section>
+
+    <section id="v18-plot">
+      <div class="sec-head">
+        <div class="ts-row">
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=610s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 10:10</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=641s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 10:41 the scale</a>
+          <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=701s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 11:41 ten bands</a>
+        </div>
+        <h2>Plotting the log-mel spectrogram</h2>
+      </div>
+      <p>The plot uses <code>specshow</code> again, with details he has covered in earlier videos. Time goes on the x-axis and <code>y_axis="mel"</code> lays out the mel bands.</p>
+      <div class="code-cap">Notebook · plotting the log-mel spectrogram</div>
+<pre class="codeblock"><code>plt.figure(figsize=(25, 10))
+librosa.display.specshow(log_mel_spectrogram,
+                         x_axis="time",
+                         y_axis="mel",
+                         sr=sr)
+plt.colorbar(format="%+2.f")
+plt.show()</code></pre>
+      <p>The x-axis is discrete time: each column is a frame. The y-axis holds the 90 mel bands. The scale shows as an overall pattern: energy starts in the band near C, steps up through D and the following notes to the C an octave above, and the harmonics of each note sit higher up.</p>
+      <p>With 90 bands the individual rows are hard to make out. So he changes <code>n_mels</code> from 90 to 10 and reruns everything. The shape becomes (10, 342), and the plot now shows 10 discrete horizontal blocks, which he counts.</p>
+      <div class="code-cap">Notebook · the same with 10 bands (the notebook's final version)</div>
+<pre class="codeblock"><code>mel_spectrogram = librosa.feature.melspectrogram(y=scale, sr=sr, n_fft=2048, hop_length=512, n_mels=10)
+
+mel_spectrogram.shape
+<span class="cm"># (10, 342)</span>
+<span class="cm"># then power_to_db and specshow exactly as above</span></code></pre>
+      <p class="note">Slip: while discussing the bands he twice says x-axis. The bands run up the vertical, frequency axis.</p>
+      <p class="note">Not in the video: in the notebook's plot (10 bands), the y-axis labels are hertz values (0, 512, 1024, 2048, 4096, 8192) placed at their mel positions, and the two passes of the scale fill 0–3.9 s and 3.9–7.9 s. <code>specshow</code> assumes <code>hop_length=512</code> unless told otherwise, which matches here, so the time axis is right.</p>
+
+      <figure id="ms-fig">
+        <div class="controls">
+          <label for="ms-n">Mel bands (n_mels)</label>
+          <input type="range" id="ms-n" min="4" max="128" step="1" value="10">
+          <output id="ms-n-out" for="ms-n">10</output>
+          <label class="check"><input type="checkbox" id="ms-db" checked>Decibels (power_to_db)</label>
+          <button class="btn" id="ms-play" type="button" aria-pressed="false">Play the scale</button>
+        </div>
+        <div class="readouts">
+          <div><span class="k">Y (bins × frames)</span><span class="v" id="ms-y">–</span></div>
+          <div><span class="k">M (bands × bins)</span><span class="v" id="ms-m">–</span></div>
+          <div><span class="k">M Y (bands × frames)</span><span class="v mine" id="ms-my">–</span></div>
+        </div>
+        <div class="status" id="ms-status" aria-live="polite"></div>
+        <div class="chart-wrap"><svg id="ms-svg" viewBox="0 0 640 320" role="img" aria-label="Left: power spectrogram of a synthetic C major scale with a linear hertz axis from 0 to 4000 Hz; the notes and their harmonics crowd into the bottom. Right: its mel spectrogram, the product M Y, with the chosen number of mel bands on a mel axis; the notes and harmonics spread over more of the height."></svg></div>
+        <figcaption><b>Synthetic C major scale (C4 to C5)</b>, generated for these notes: eight piano-like tones of 0.3&nbsp;s, each with six harmonics, at a sample rate of 8000 Hz. Left: the power spectrogram \(Y\) from a real STFT in your browser (\(K = 1024\), \(H = 256\), Hann window, centred frames), drawn on a linear hertz axis. Right: \(MY\) with 0-to-1 triangular filters, drawn by mel band. Try 90 bands, as in the video's first run, and turn decibels off to see why <code>power_to_db</code> matters.</figcaption>
+      </figure>
+    </section>
+
+    <!-- ============ REVISION ============ -->
+    <section id="terms">
+      <div class="sec-head"><h2>Key terms</h2></div>
+      <dl class="terms">
+        <div><dt>Mel scale</dt><dd>A perceptual scale for pitch: equal steps in mels sound like equal steps in pitch. \(m = 2595\log_{10}(1 + f/700)\).</dd></div>
+        <div><dt>Mel</dt><dd>The unit of the mel scale, short for melody. Standardized so that 1000 Hz = 1000 mel.</dd></div>
+        <div><dt>Psychoacoustic experiment</dt><dd>A listening test of how we perceive sound. The mel scale was found empirically this way.</dd></div>
+        <div><dt>Mel band</dt><dd>A perceptually relevant range of frequencies; one row of a mel spectrogram.</dd></div>
+        <div><dt>Number of mel bands</dt><dd>The main parameter of a mel spectrogram (<code>n_mels</code>). A hyperparameter, usually 40 to about 128.</dd></div>
+        <div><dt>Centre frequency</dt><dd>Where a band's triangle peaks at weight 1. Centres are equally spaced in mels.</dd></div>
+        <div><dt>Triangular filter</dt><dd>Weights rising from 0 at the previous band's centre to 1 at this band's centre, then back to 0 at the next band's centre.</dd></div>
+        <div><dt>Mel filter bank \(M\)</dt><dd>All the triangles stored as a matrix of shape (# bands, \(K/2 + 1\)).</dd></div>
+        <div><dt>Frequency bin</dt><dd>One row of the STFT. Bins are sr/\(K\) Hz apart, so filter centres are rounded to the nearest one.</dd></div>
+        <div><dt>Power spectrogram \(Y\)</dt><dd>Squared STFT magnitudes, shape (\(K/2 + 1\), # frames).</dd></div>
+        <div><dt>Mel spectrogram</dt><dd>\(MY\): the spectrogram's frequency axis converted to mel bands, shape (# bands, # frames).</dd></div>
+        <div><dt>Log-mel spectrogram</dt><dd>A mel spectrogram in decibels (<code>librosa.power_to_db</code>). Same shape.</dd></div>
+      </dl>
+    </section>
+
+    <section id="test">
+      <div class="sec-head"><h2>Test yourself</h2></div>
+      <div class="quiz">
+        <details><summary><span class="q">Q1</span><span>Convert 4000 Hz to mels with the formula from V17.</span><span class="tog"></span></summary>
+          <p>\(m = 2595\log_{10}(1 + 4000/700) = 2595\log_{10}(6.714) = 2595 \times 0.8270 \approx 2146\) mel. Four times the frequency of 1000 Hz, but only about twice the mels.</p></details>
+        <details><summary><span class="q">Q2</span><span>C2 → C4 and G6 → A6 are both about 200 Hz apart. Which pair sounds closer in pitch, and what does the mel scale say?</span><span class="tog"></span></summary>
+          <p>G6 → A6 sounds much closer. In mels the gaps are about 257 mel (C2 → C4) and 92 mel (G6 → A6), because we resolve low frequencies more finely and perceive frequency roughly logarithmically.</p></details>
+        <details><summary><span class="q">Q3</span><span>You want 6 mel bands between 0 and 4000 Hz. How many mel points do you create, how far apart are they, and where is the first band's centre in hertz? Which bin is that at sr = 22&nbsp;050 Hz and \(K = 2048\)?</span><span class="tog"></span></summary>
+          <p>\(6 + 2 = 8\) points from 0 to 2146 mel, so they are \(2146/7 \approx 306.6\) mel apart. The first centre is \(f(306.6) = 700(10^{306.6/2595} - 1) \approx 218.8\) Hz. Bins are 10.77 Hz apart, so it rounds to bin \(\operatorname{round}(218.8 \times 2048/22050) = \operatorname{round}(20.3) = 20\), at 215.3 Hz.</p></details>
+        <details><summary><span class="q">Q4</span><span>librosa loads a 3-second clip at 22&nbsp;050 Hz. With <code>n_fft=1024</code>, <code>hop_length=512</code> and <code>n_mels=40</code>, what are the shapes of \(M\) and of the mel spectrogram?</span><span class="tog"></span></summary>
+          <p>\(M\) is (40, 1024/2 + 1) = (40, 513). The clip has 66&nbsp;150 samples; with librosa's centred frames there are \(1 + \lfloor 66150/512 \rfloor = 1 + 129 = 130\) frames. So the mel spectrogram is (40, 130).</p></details>
+        <details><summary><span class="q">Q5</span><span>Where does the triangular filter for band \(i\) start, peak and end?</span><span class="tog"></span></summary>
+          <p>It starts at weight 0 at the centre of band \(i - 1\), rises in a straight line to weight 1 at its own centre, and falls back to 0 at the centre of band \(i + 1\). It is 0 everywhere else.</p></details>
+        <details><summary><span class="q">Q6</span><span>Why does the filter bank matrix have exactly \(K/2 + 1\) columns?</span><span class="tog"></span></summary>
+          <p>To compute \(MY\), the number of columns of \(M\) must equal the number of rows of the spectrogram \(Y\). \(Y\) has one row per frequency bin from 0 Hz to the Nyquist frequency, which is \(K/2 + 1\) rows.</p></details>
+        <details><summary><span class="q">Q7</span><span>Why does step 4 round the centre frequencies to the nearest bin?</span><span class="tog"></span></summary>
+          <p>The signal is discrete, so the STFT only has values at bins spaced sr/\(K\) Hz apart. A centre frequency between two bins has no column of its own, so it snaps to the nearest one. With a small frame size and many bands, neighbouring low centres can land on the same bin.</p></details>
+        <details><summary><span class="q">Q8</span><span>Does <code>power_to_db</code> change the shape of the mel spectrogram? In V18, does it come before or after the filter bank?</span><span class="tog"></span></summary>
+          <p>The shape stays the same, because the logarithm acts on each element separately. It comes after: <code>melspectrogram</code> applies the filter bank to the power spectrogram, then <code>power_to_db</code> converts the result.</p></details>
+      </div>
+    </section>
+
+    <!-- PAGER:START --><nav class="pager" aria-label="Previous and next part"><a href="asp-06.html"><span class="dir">← Part 6</span><span class="nm">Short-time Fourier transform and spectrograms</span></a><a class="next" href="asp-08.html"><span class="dir">Part 8 →</span><span class="nm">Mel-frequency cepstral coefficients (MFCCs)</span></a></nav><!-- PAGER:END -->
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="foot-inner gutter">Written from the YouTube auto-generated captions of Valerio Velardo's videos in <i>Audio Signal Processing for Machine Learning</i>, with the slides and notebooks from the course's GitHub repository (MIT licence). Timestamp links open the video at that moment. Charts marked synthetic use data generated for these notes. Not affiliated with Valerio Velardo or IIT Madras.</div>
+</footer>
+
+<script src="notes.js"></script>
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const txt = (attrs, s, parent) => { const e = mk('text', attrs, parent); e.textContent = s; return e; };
+  const clear = g => { while (g.firstChild) g.removeChild(g.firstChild); };
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const mel = f => 2595 * Math.log10(1 + f / 700);
+  const imel = m => 700 * (Math.pow(10, m / 2595) - 1);
+
+  /* ---------- Build a mel filter bank ---------- */
+  (() => {
+    const svg = document.getElementById('fb-svg'); if (!svg) return;
+    const SR = 22050, FMAX = SR / 2, MMAX = mel(FMAX);
+    const X0 = 56, X1 = 622, Y0 = 230, Y1 = 62, TY = 32;
+    const yW = w => Y0 - (Y0 - Y1) * w;
+    const nIn = document.getElementById('fb-n'), kIn = document.getElementById('fb-k');
+    const rIn = document.getElementById('fb-round'), mIn = document.getElementById('fb-melx');
+    const nOut = document.getElementById('fb-n-out'), kOut = document.getElementById('fb-k-out');
+    const shapeOut = document.getElementById('fb-shape'), stepOut = document.getElementById('fb-step');
+    const binOut = document.getElementById('fb-bin'), narrowOut = document.getElementById('fb-narrow'), status = document.getElementById('fb-status');
+    const gAx = mk('g', {}, svg), gBins = mk('g', {}, svg), gIdeal = mk('g', {}, svg), gTri = mk('g', {}, svg);
+
+    const draw = () => {
+      const n = +nIn.value, K = Math.pow(2, +kIn.value), round = rIn.checked, melx = mIn.checked;
+      const nb = K / 2 + 1, df = SR / K;
+      nOut.textContent = n; kOut.textContent = K;
+      const xOf = f => X0 + (X1 - X0) * (melx ? mel(f) / MMAX : f / FMAX);
+      [gAx, gBins, gIdeal, gTri].forEach(clear);
+
+      /* axes */
+      [0, 0.5, 1].forEach(w => {
+        mk('line', { x1: X0, x2: X1, y1: yW(w), y2: yW(w), class: 'c-faint' }, gAx);
+        txt({ x: X0 - 6, y: yW(w) + 4, 'text-anchor': 'end', class: 'c-tick' }, String(w), gAx);
+      });
+      txt({ x: X0 - 6, y: Y1 - 12, 'text-anchor': 'end', class: 'c-tick' }, 'weight', gAx);
+      mk('line', { x1: X0, x2: X1, y1: Y0, y2: Y0, class: 'c-axis' }, gAx);
+      const bottom = melx ? [0, 500, 1000, 1500, 2000, 2500, 3000].map(m => [imel(m), m]) : [0, 2000, 4000, 6000, 8000, 10000].map(f => [f, f]);
+      bottom.forEach(([f, s]) => {
+        const x = xOf(f);
+        mk('line', { x1: x, x2: x, y1: Y0, y2: Y0 + 5, class: 'c-axis' }, gAx);
+        txt({ x, y: Y0 + 18, 'text-anchor': 'middle', class: 'c-tick' }, String(s), gAx);
+      });
+      txt({ x: (X0 + X1) / 2, y: Y0 + 40, 'text-anchor': 'middle', class: 'c-title' }, melx ? 'Frequency in mel (equal steps)' : 'Frequency in Hz (linear)', gAx);
+      mk('line', { x1: X0, x2: X1, y1: TY, y2: TY, class: 'c-faint' }, gAx);
+      const top = melx ? [250, 500, 1000, 2000, 4000, 8000].map(f => [f, f]) : [500, 1000, 1500, 2000, 2500, 3000].map(m => [imel(m), m]);
+      top.forEach(([f, s]) => {
+        const x = xOf(f);
+        mk('line', { x1: x, x2: x, y1: TY - 4, y2: TY, class: 'c-axis' }, gAx);
+        txt({ x, y: TY - 8, 'text-anchor': 'middle', class: 'c-tick' }, String(s), gAx);
+      });
+      txt({ x: X0 - 6, y: TY - 8, 'text-anchor': 'end', class: 'c-tick' }, melx ? 'Hz' : 'mel', gAx);
+
+      /* bins of the STFT */
+      if (K <= 512) {
+        let last = -9;
+        for (let k = 0; k < nb; k++) { const x = xOf(k * df); if (x - last < 2) continue; last = x; mk('line', { x1: x, x2: x, y1: Y0 - 5, y2: Y0, class: 'c-axis' }, gBins); }
+      }
+
+      /* points: n + 2 equally spaced in mel, back to Hz, rounded to bins */
+      const step = MMAX / (n + 1);
+      const ph = Array.from({ length: n + 2 }, (_, i) => imel(i * step));
+      const pb = ph.map(f => Math.round(f / df));
+      let collapsed = 0, narrow = Infinity;
+      for (let i = 1; i <= n; i++) {
+        const ideal = [];
+        for (let j = 0; j <= 16; j++) ideal.push([ph[i - 1] + (ph[i] - ph[i - 1]) * j / 16, j / 16]);
+        for (let j = 1; j <= 16; j++) ideal.push([ph[i] + (ph[i + 1] - ph[i]) * j / 16, 1 - j / 16]);
+        mk('polyline', { points: ideal.map(([f, w]) => `${xOf(f).toFixed(1)},${yW(w).toFixed(1)}`).join(' '), style: 'fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3' }, gIdeal);
+        const pts = []; let cnt = 0;
+        if (round) {
+          const l = pb[i - 1], c = pb[i], r = pb[i + 1];
+          if (c === l || c === r) collapsed++;
+          pts.push([l, 0]);
+          for (let k = l; k <= r; k++) {
+            const w = k === c ? 1 : (k > l && k < c) ? (k - l) / (c - l) : (k > c && k < r) ? (r - k) / (r - c) : 0;
+            pts.push([k, w]); if (w > 0) cnt++;
+          }
+          pts.push([r, 0]);
+        } else {
+          const fl = ph[i - 1], fc = ph[i], fr = ph[i + 1];
+          const k0 = Math.max(0, Math.floor(fl / df)), k1 = Math.min(nb - 1, Math.ceil(fr / df));
+          for (let k = k0; k <= k1; k++) {
+            const f = k * df, w = Math.max(0, Math.min((f - fl) / (fc - fl), (fr - f) / (fr - fc)));
+            pts.push([k, w]); if (w > 0) cnt++;
+          }
+        }
+        narrow = Math.min(narrow, cnt);
+        const col = i % 2 ? 'var(--accent)' : 'var(--ink-2)';
+        mk('polyline', { points: pts.map(([k, w]) => `${xOf(k * df).toFixed(1)},${yW(w).toFixed(1)}`).join(' '), style: `fill: none; stroke: ${col}; stroke-width: 1.6; stroke-linejoin: round` }, gTri);
+      }
+
+      shapeOut.textContent = `${n} × ${nb}`;
+      stepOut.textContent = `${Math.round(step)} mel`;
+      binOut.textContent = `${df.toFixed(1)} Hz`;
+      narrowOut.textContent = `${narrow} bin${narrow === 1 ? '' : 's'}`;
+      if (round && collapsed) status.textContent = `${collapsed} filter${collapsed === 1 ? ' has' : 's have'} collapsed: a centre rounds onto the same bin as a neighbouring point, so its triangle loses a side. Use fewer bands or a larger K.`;
+      else if (narrow <= 2) status.textContent = `The narrowest filter covers only ${narrow} bin${narrow === 1 ? '' : 's'}: the frame size limits how finely the low bands are resolved.`;
+      else status.textContent = '';
+    };
+    draw();
+    [nIn, kIn].forEach(el => el.addEventListener('input', draw));
+    [rIn, mIn].forEach(el => el.addEventListener('change', draw));
+  })();
+
+  /* ---------- Spectrogram vs mel spectrogram of a synthetic scale ---------- */
+  (() => {
+    const svg = document.getElementById('ms-svg'); if (!svg) return;
+    const SR = 8000, K = 1024, H = 256, NB = K / 2 + 1, DUR = 0.3, FTOP = SR / 2, df = SR / K;
+    const NOTES = [['C4', 261.63], ['D4', 293.66], ['E4', 329.63], ['F4', 349.23], ['G4', 392.0], ['A4', 440.0], ['B4', 493.88], ['C5', 523.25]];
+    const synth = sr => {
+      const per = Math.round(DUR * sr), x = new Float32Array(per * NOTES.length);
+      NOTES.forEach(([, f0], j) => {
+        for (let i = 0; i < per; i++) {
+          const t = i / sr, env = Math.min(1, t / 0.005, (DUR - t) / 0.01) * Math.exp(-t / 0.12);
+          let s = 0;
+          for (let h = 1; h <= 6; h++) if (h * f0 < sr / 2) s += Math.sin(2 * Math.PI * h * f0 * t) / h;
+          x[j * per + i] = 0.3 * env * s;
+        }
+      });
+      return x;
+    };
+
+    /* STFT: Hann window, centred frames (zero padding of K/2 at each end) */
+    const x = synth(SR), N = x.length, T = 1 + Math.floor(N / H);
+    const win = new Float64Array(K); for (let i = 0; i < K; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / K);
+    const fft = (re, im) => {
+      const n = re.length;
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+        if (i < j) { let tmp = re[i]; re[i] = re[j]; re[j] = tmp; tmp = im[i]; im[i] = im[j]; im[j] = tmp; }
+      }
+      for (let len = 2; len <= n; len <<= 1) {
+        const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), half = len >> 1;
+        for (let i = 0; i < n; i += len) {
+          let cr = 1, ci = 0;
+          for (let j = 0; j < half; j++) {
+            const a = i + j, b = a + half, tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+            re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+            const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+          }
+        }
+      }
+    };
+    const Y = Array.from({ length: NB }, () => new Float64Array(T));
+    const re = new Float64Array(K), im = new Float64Array(K);
+    for (let t = 0; t < T; t++) {
+      const s0 = t * H - K / 2;
+      for (let i = 0; i < K; i++) { const j = s0 + i; re[i] = j >= 0 && j < N ? x[j] * win[i] : 0; im[i] = 0; }
+      fft(re, im);
+      for (let k = 0; k < NB; k++) Y[k][t] = re[k] * re[k] + im[k] * im[k];
+    }
+
+    /* layout */
+    const PW = 250, PH = 210, S2 = 2, CW = PW * S2, CH = PH * S2;
+    const L = { x: 56, y: 34 }, R = { x: 376, y: 34 };
+    const tSpan = T * H / SR;
+    const xAt = (P, sec) => P.x + PW * Math.min(1, Math.max(0, (sec * SR / H + 0.5) / T));
+    txt({ x: L.x, y: 22, class: 'c-title' }, 'Power spectrogram Y · linear Hz', svg);
+    txt({ x: R.x, y: 22, class: 'c-title' }, 'Mel spectrogram M Y · mel bands', svg);
+    const imgL = mk('image', { x: L.x, y: L.y, width: PW, height: PH, preserveAspectRatio: 'none' }, svg);
+    const imgR = mk('image', { x: R.x, y: R.y, width: PW, height: PH, preserveAspectRatio: 'none' }, svg);
+    [L, R].forEach(P => mk('rect', { x: P.x, y: P.y, width: PW, height: PH, style: 'fill: none; stroke: var(--rule)' }, svg));
+    [0, 1000, 2000, 3000, 4000].forEach(f => { const y = L.y + PH * (1 - f / FTOP); mk('line', { x1: L.x - 4, x2: L.x, y1: y, y2: y, class: 'c-axis' }, svg); txt({ x: L.x - 7, y: y + 4, 'text-anchor': 'end', class: 'c-tick' }, String(f), svg); });
+    [0, 250, 500, 1000, 2000, 4000].forEach(f => { const y = R.y + PH * (1 - mel(f) / mel(FTOP)); mk('line', { x1: R.x - 4, x2: R.x, y1: y, y2: y, class: 'c-axis' }, svg); txt({ x: R.x - 7, y: y + 4, 'text-anchor': 'end', class: 'c-tick' }, String(f), svg); });
+    [L, R].forEach(P => {
+      [0, 0.6, 1.2, 1.8, 2.4].forEach(s => { const xx = xAt(P, s); mk('line', { x1: xx, x2: xx, y1: P.y + PH, y2: P.y + PH + 4, class: 'c-axis' }, svg); txt({ x: xx, y: P.y + PH + 16, 'text-anchor': 'middle', class: 'c-tick' }, s === 2.4 ? '2.4 s' : String(s), svg); });
+      NOTES.forEach(([nm], j) => txt({ x: xAt(P, DUR * (j + 0.5)), y: P.y + PH + 32, 'text-anchor': 'middle', class: 'c-note' }, nm, svg));
+    });
+    const legY = 296, legX = 420, legW = 140;
+    const imgLeg = mk('image', { x: legX, y: legY, width: legW, height: 10, preserveAspectRatio: 'none' }, svg);
+    mk('rect', { x: legX, y: legY, width: legW, height: 10, style: 'fill: none; stroke: var(--rule)' }, svg);
+    txt({ x: legX - 6, y: legY + 9, 'text-anchor': 'end', class: 'c-tick' }, 'low', svg);
+    txt({ x: legX + legW + 6, y: legY + 9, class: 'c-tick' }, 'high', svg);
+    const legLbl = txt({ x: L.x, y: legY + 9, class: 'c-note' }, '', svg);
+    const heads = [L, R].map(P => mk('line', { x1: P.x, x2: P.x, y1: P.y, y2: P.y + PH, class: 'c-user', visibility: 'hidden' }, svg));
+
+    /* the linear panel at pixel resolution: max power over the bins in each pixel row */
+    const agg = Array.from({ length: CH }, (_, r) => {
+      const fHi = FTOP * (1 - r / CH), fLo = FTOP * (1 - (r + 1) / CH);
+      const k0 = Math.floor(fLo / df), k1 = Math.min(NB - 1, Math.max(k0, Math.floor(fHi / df)));
+      const row = new Float64Array(T);
+      for (let t = 0; t < T; t++) { let m = 0; for (let k = k0; k <= k1; k++) if (Y[k][t] > m) m = Y[k][t]; row[t] = m; }
+      return row;
+    });
+
+    /* mel filter bank (0-to-1 triangles, exact bin frequencies) applied as M Y */
+    const melSpec = n => {
+      const step = mel(FTOP) / (n + 1), pts = Array.from({ length: n + 2 }, (_, i) => imel(i * step)), out = [];
+      for (let b = 0; b < n; b++) {
+        const fl = pts[b], fc = pts[b + 1], fr = pts[b + 2], row = new Float64Array(T);
+        for (let k = Math.floor(fl / df); k <= Math.min(NB - 1, Math.ceil(fr / df)); k++) {
+          const f = k * df, w = Math.max(0, Math.min((f - fl) / (fc - fl), (fr - f) / (fr - fc)));
+          if (w > 0) { const yk = Y[k]; for (let t = 0; t < T; t++) row[t] += w * yk[t]; }
+        }
+        out.push(row);
+      }
+      return out;
+    };
+
+    /* colours come from the page's tokens, read at render time */
+    const probe = document.createElement('canvas'); probe.width = probe.height = 1;
+    const pctx = probe.getContext('2d', { willReadFrequently: true });
+    const tok = name => { pctx.clearRect(0, 0, 1, 1); pctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); pctx.fillRect(0, 0, 1, 1); const d = pctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]]; };
+    let ramp = null;
+    const readRamp = () => {
+      const a = tok('--surface'), b = tok('--accent'), c = tok('--ink');
+      ramp = v => { const [p, q, u] = v < 0.7 ? [a, b, v / 0.7] : [b, c, (v - 0.7) / 0.3]; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; };
+    };
+    const cv = document.createElement('canvas'), cx = cv.getContext('2d');
+    const paint = (w, h, valueAt) => {
+      cv.width = w; cv.height = h;
+      const img = cx.createImageData(w, h), d = img.data;
+      for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+        const col = ramp(valueAt(r, c)), o = (r * w + c) * 4;
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      }
+      cx.putImageData(img, 0, 0);
+      return cv.toDataURL();
+    };
+    const scaler = (rows, db) => {
+      let mx = 0; rows.forEach(row => { for (let t = 0; t < row.length; t++) if (row[t] > mx) mx = row[t]; });
+      if (!db) return v => (mx > 0 ? v / mx : 0);
+      const top = 10 * Math.log10(Math.max(mx, 1e-10));
+      return v => Math.min(1, Math.max(0, (10 * Math.log10(Math.max(v, 1e-10)) - (top - 80)) / 80));
+    };
+
+    const nIn = document.getElementById('ms-n'), nOut = document.getElementById('ms-n-out'), dbIn = document.getElementById('ms-db');
+    const yOut = document.getElementById('ms-y'), mOut = document.getElementById('ms-m'), myOut = document.getElementById('ms-my'), status = document.getElementById('ms-status');
+    let n = +nIn.value, MY = melSpec(n);
+    const render = () => {
+      const db = dbIn.checked, sL = scaler(agg, db), sR = scaler(MY, db);
+      const colT = c => Math.min(T - 1, Math.floor(c * T / CW));
+      imgL.setAttribute('href', paint(CW, CH, (r, c) => sL(agg[r][colT(c)])));
+      const bandOf = r => Math.min(n - 1, Math.max(0, Math.round((1 - (r + 0.5) / CH) * (n + 1)) - 1));
+      imgR.setAttribute('href', paint(CW, CH, (r, c) => sR(MY[bandOf(r)][colT(c)])));
+      imgLeg.setAttribute('href', paint(140, 1, (r, c) => c / 139));
+      legLbl.textContent = db ? 'Colour: power in dB (top 80 dB)' : 'Colour: linear power';
+      nOut.textContent = n;
+      yOut.textContent = `${NB} × ${T}`; mOut.textContent = `${n} × ${NB}`; myOut.textContent = `${n} × ${T}`;
+      status.textContent = db ? '' : 'Linear power: the loudest partials dominate and most cells look empty. Decibels bring out the quieter harmonics and note tails.';
+    };
+    readRamp(); render();
+    nIn.addEventListener('input', () => { n = +nIn.value; MY = melSpec(n); render(); });
+    dbIn.addEventListener('change', render);
+    const retheme = () => { readRamp(); render(); };
+    new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq && mq.addEventListener) mq.addEventListener('change', retheme);
+
+    /* play the same scale (synthesized at the device's own sample rate); starts only on a click */
+    const btn = document.getElementById('ms-play');
+    let actx = null, src = null, raf = 0, t0 = 0;
+    const stop = () => {
+      if (src) { src.onended = null; try { src.stop(); } catch (e) { /* already stopped */ } src = null; }
+      cancelAnimationFrame(raf);
+      heads.forEach(h => h.setAttribute('visibility', 'hidden'));
+      btn.textContent = 'Play the scale'; btn.setAttribute('aria-pressed', 'false');
+    };
+    btn.addEventListener('click', () => {
+      if (src) { stop(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { status.textContent = 'This browser cannot play audio here.'; return; }
+      if (!actx) actx = new AC();
+      if (actx.state === 'suspended') actx.resume();
+      const data = synth(actx.sampleRate), buf = actx.createBuffer(1, data.length, actx.sampleRate);
+      buf.getChannelData(0).set(data);
+      src = actx.createBufferSource(); src.buffer = buf;
+      const g = actx.createGain(); g.gain.value = 0.5; src.connect(g); g.connect(actx.destination);
+      src.onended = stop; t0 = actx.currentTime; src.start();
+      btn.textContent = 'Stop'; btn.setAttribute('aria-pressed', 'true');
+      if (!reduce) {
+        const tick = () => {
+          if (!src) return;
+          const sec = actx.currentTime - t0;
+          heads.forEach((h, i) => { const xx = xAt(i ? R : L, Math.min(sec, tSpan)); h.setAttribute('x1', xx); h.setAttribute('x2', xx); h.setAttribute('visibility', 'visible'); });
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      }
+    });
+  })();
+})();
+</script>
+</body>
+</html>
