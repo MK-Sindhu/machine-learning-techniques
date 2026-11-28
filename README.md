@@ -12,6 +12,7 @@ Written from the lecture transcripts. Not an official IIT Madras resource.
 | `part-01.html` … `part-18.html` | One page per part |
 | `krish-ml-01.html` … `krish-ml-08.html` | Extra: notes on Krish Naik's *Complete Machine Learning in 6 Hours* video |
 | `asp-01.html` … `asp-09.html` | Extra: notes on Valerio Velardo's *Audio Signal Processing for Machine Learning* course (23 videos) |
+| `asp-cheatsheet.html` | Extra: one-page cheat sheet for that course (formulas, numbers, shapes, traps, quick quiz) |
 | `notes.css`, `notes.js` | Styles and behaviour shared by every page |
 | `theme.js` | Light/dark theme switch (button in the top-right corner; remembers your choice) |
 | `scripts/sync_nav.py` | Regenerates the course map and prev/next links |

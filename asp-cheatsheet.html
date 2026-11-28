@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cheat sheet · Audio for ML · MLT Notes</title>
+<meta name="description" content="One-page cheat sheet for Valerio Velardo's Audio Signal Processing for Machine Learning (23 videos): every formula, number, array shape and trap, from sound and digital audio to the Fourier transform, spectrograms, mel spectrograms, MFCCs and spectral features, with links into the full notes and the videos.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%232647C9%22/%3E%3Cpath d=%22M7 23 L13 9 L16 17 L19 9 L25 23%22 fill=%22none%22 stroke=%22white%22 stroke-width=%223%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="notes.css">
+<script src="theme.js"></script>
+<script>
+window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+<style>
+  main { max-width: 874px; gap: 56px; }
+  .hero h1 { max-width: 22ch; }
+
+  /* Pipeline figure: boxes link to their blocks */
+  .cs-pipe svg.dg { min-width: 760px; }
+  .dg a { cursor: pointer; }
+  .dg a:hover rect, .dg a:focus-visible rect { stroke: var(--accent); stroke-width: 2.2; }
+  .dg a:focus-visible { outline: none; }
+
+  /* Concept blocks */
+  .sheet { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 22px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+  .fx-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .fx { flex: 1 1 300px; border: 1px solid var(--rule); border-radius: 8px; padding: 9px 12px 3px; background: var(--paper); min-width: 0; overflow-x: auto; }
+  .fx.wide { flex-basis: 100%; }
+  .fx .lbl { display: block; font: 500 11.5px/1.3 var(--font-mono); color: var(--muted); letter-spacing: .02em; }
+  .fx mjx-container[display="true"] { margin: 5px 0 !important; }
+  .fx .pair { display: flex; flex-wrap: wrap; justify-content: space-evenly; column-gap: 28px; }
+  .fx .pair mjx-container[display="true"] { flex: 0 1 auto; }
+  @media (max-width: 520px) { .fx { padding-inline: 8px; } .fx mjx-container[display="true"] { font-size: 92%; } }
+  .pts { columns: 2 300px; column-gap: 30px; padding-left: 1.1em; font-size: 15.5px; line-height: 1.55; }
+  .pts li { break-inside: avoid; max-width: none; margin: 0 0 .6em; }
+  .pts li + li { margin-top: 0; }
+  .pts b { font-family: var(--font-head); font-weight: 600; }
+  .sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; border-top: 1px solid var(--rule); padding-top: 12px; }
+  .more { font: 600 14px/1.3 var(--font-head); text-decoration: none; white-space: nowrap; }
+  .more:hover { text-decoration: underline; }
+
+  /* Tables */
+  .numbers { min-width: 560px; }
+  .numbers td:first-child { font-family: var(--font-head); font-weight: 600; }
+  .numbers td:last-child { white-space: nowrap; font-family: var(--font-head); font-size: 14px; }
+  .picker { min-width: 820px; }
+  .picker td { font-size: 14px; }
+  .picker td:first-child { font-family: var(--font-head); font-weight: 600; white-space: nowrap; }
+  .shapes { min-width: 640px; }
+  .shapes td { font-size: 14px; }
+  .shapes td:first-child { font-family: var(--font-head); font-weight: 600; white-space: nowrap; }
+  .shapes td:nth-child(3) { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+  .grp td { font: 600 11.5px/1 var(--font-head); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); background: var(--paper); padding: 10px 14px; }
+
+  /* Traps */
+  .traps { display: grid; gap: 12px; padding-left: 1.5em; }
+  .traps li { margin: 0; max-width: 72ch; }
+  .traps li::marker { font: 600 14px var(--font-mono); color: var(--accent); }
+  .traps b { font-family: var(--font-head); font-weight: 600; }
+
+  /* Calculator */
+  .calc { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 20px 22px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+  @media (max-width: 520px) { .sheet, .calc { padding-inline: 14px; } }
+  .calc .controls { align-items: end; }
+  .calc .controls label { display: grid; gap: 5px; }
+  .calc select, .calc input[type="number"] { font: 500 14px/1.2 var(--font-mono); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 7px 8px; }
+  .calc input[type="number"] { width: 8em; }
+  .readouts.sm { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 14px 24px; }
+  .readouts.sm .v { font-size: 17px; }
+  .readouts.sm .v.mine { color: var(--accent); }
+
+  @media print {
+    :root:root:root { --paper: #fff; --surface: #fff; --ink: #000; --ink-2: #222; --muted: #555; --rule: #bbb; --grid: transparent; --accent: #1d3aa8; --accent-soft: #eef1fb; --mark: #ffe59a; --ok: #17765a; --ok-soft: #e0f2ea; color-scheme: light; }
+    body { font-size: 12.5px; background: #fff; }
+    .theme-toggle, .toc, .watch, .partnav, .pager, .ts-row, #calc, .foot { display: none !important; }
+    .hero { background: none; border: 0; }
+    .hero-inner { padding-block: 0 10px; }
+    .page { display: block; padding: 0; max-width: none; }
+    main { gap: 20px; max-width: none; }
+    .sheet, figure, .tbl-wrap, .quiz details, .traps li { break-inside: avoid; }
+    .fig-scroll, .tbl-wrap { overflow: visible; }
+    .cs-pipe svg.dg, .picker, .shapes, .numbers { min-width: 0; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner gutter">
+    <!-- PARTNAV:START --><nav class="partnav" aria-label="Parts"><a href="index.html#audio">All notes</a><span class="sep">/</span><span>Audio for ML · Cheat sheet</span><span class="sep">·</span><a href="asp-01.html">Part 1 →</a><span class="sep">·</span><a href="asp-09.html">Part 9</a></nav><!-- PARTNAV:END -->
+    <div class="eyebrow">Valerio Velardo · Audio Signal Processing for ML</div>
+    <h1>The whole audio course on one page</h1>
+    <p class="lede">Every formula, number, array shape and trap from the 23 videos, in the order the course builds them: sound, digital audio, time-domain features, the Fourier transform, spectrograms, mel spectrograms, MFCCs and spectral features. Each block links to its full notes and to the moment in the video.</p>
+    <div class="meta">
+      <span><b>23</b> videos</span>
+      <span><b>9</b> parts of notes</span>
+      <span>About <b>10½ h</b> of video, on one page</span>
+    </div>
+    <div class="watch">
+      <button class="btn solid" type="button" id="print-btn">Print or save as PDF</button>
+      <a class="btn" href="asp-01.html">Read the notes from Part 1</a>
+      <a class="btn" href="https://www.youtube.com/playlist?list=PL-wATfeyAMNqIee7cH3q1bh4QJFAaeNv0" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>Open the playlist</a>
+    </div>
+  </div>
+</header>
+
+<div class="page gutter">
+  <nav class="toc" aria-label="Contents">
+    <div>
+      <h4>Overview</h4>
+      <ul>
+        <li><a href="#pipeline">The pipeline</a></li>
+        <li><a href="#numbers">Numbers to remember</a></li>
+        <li><a href="#calc">Frame and bin calculator</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Concepts</h4>
+      <ul>
+        <li><a href="#sound">Sound</a></li>
+        <li><a href="#digital">Digital audio</a></li>
+        <li><a href="#features">Features and framing</a></li>
+        <li><a href="#time">Time-domain features</a></li>
+        <li><a href="#fourier">Fourier transform</a></li>
+        <li><a href="#dft">DFT and FFT</a></li>
+        <li><a href="#stft">STFT and spectrograms</a></li>
+        <li><a href="#mel">Mel spectrograms</a></li>
+        <li><a href="#mfcc">Cepstrum and MFCCs</a></li>
+        <li><a href="#spectral">Spectral features</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Practice</h4>
+      <ul>
+        <li><a href="#picker">Which feature, for what</a></li>
+        <li><a href="#shapes">Shapes in librosa</a></li>
+        <li><a href="#code">The course in one cell</a></li>
+        <li><a href="#traps">Traps and corrections</a></li>
+        <li><a href="#recall">Rapid recall</a></li>
+        <li><a href="index.html#audio">All notes</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <!-- ============================== PIPELINE ============================== -->
+    <section id="pipeline">
+      <div class="sec-head"><h2>The pipeline in one picture</h2></div>
+      <p>Almost everything in the course sits somewhere on this path from a sound wave to the numbers a model sees. Click a box to jump to its block.</p>
+      <figure class="cs-pipe">
+        <div class="fig-scroll">
+          <svg class="dg" viewBox="0 0 926 336" role="img" aria-label="Pipeline. Sound wave, then the ADC (sample at sr, Q bits), then the digital signal x(n), then frames of K samples with hop H. From the frames, the time-domain path computes AE, RMS and ZCR per frame and aggregates them. The frequency-domain path applies a Hann window, an FFT per frame, giving the STFT S(m,k), then the power spectrogram Y = |S|², then the log spectrogram in dB, which deep learning models take as input. From the STFT come the spectral features BER, centroid and bandwidth. From Y, a mel filter bank gives the mel spectrogram, then the log-mel spectrogram (also a deep-learning input), and a DCT of that gives the MFCCs.">
+            <defs>
+              <marker id="cs-arr" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="d-ah" d="M0 0 L8 4 L0 8 Z"/></marker>
+            </defs>
+            <!-- connectors -->
+            <g class="d-ln" marker-end="url(#cs-arr)">
+              <line x1="141" y1="62" x2="160" y2="62"/><line x1="297" y1="62" x2="316" y2="62"/><line x1="453" y1="62" x2="472" y2="62"/><line x1="609" y1="62" x2="628" y2="62"/><line x1="765" y1="62" x2="784" y2="62"/>
+              <path d="M541 94 V118 H73 V144"/>
+              <line x1="141" y1="178" x2="160" y2="178"/><line x1="297" y1="178" x2="316" y2="178"/><line x1="453" y1="178" x2="472" y2="178"/><line x1="609" y1="178" x2="628" y2="178"/><line x1="765" y1="178" x2="784" y2="178"/>
+              <line x1="385" y1="210" x2="385" y2="260"/><line x1="541" y1="210" x2="541" y2="260"/>
+              <line x1="609" y1="294" x2="628" y2="294"/><line x1="765" y1="294" x2="784" y2="294"/>
+              <line x1="748" y1="262" x2="800" y2="213"/>
+            </g>
+            <text class="d-al" x="307" y="112" text-anchor="middle">frequency-domain path</text>
+            <text class="d-al" x="393" y="240">|S| per frame</text>
+            <text class="d-al" x="549" y="240">× mel filter bank M</text>
+
+            <!-- row 1 -->
+            <a href="#sound"><rect class="d-box" x="6" y="30" width="134" height="64" rx="8"/><text class="d-t" x="73" y="53" text-anchor="middle">Sound wave</text><text class="d-s" x="73" y="70" text-anchor="middle">air-pressure changes</text><text class="d-al" x="73" y="86" text-anchor="middle">Part 1</text></a>
+            <a href="#digital"><rect class="d-box" x="162" y="30" width="134" height="64" rx="8"/><text class="d-t" x="229" y="53" text-anchor="middle">ADC</text><text class="d-s" x="229" y="70" text-anchor="middle">sample at sr, Q bits</text><text class="d-al" x="229" y="86" text-anchor="middle">Part 2</text></a>
+            <a href="#digital"><rect class="d-box" x="318" y="30" width="134" height="64" rx="8"/><text class="d-t" x="385" y="53" text-anchor="middle">Signal x(n)</text><text class="d-s" x="385" y="70" text-anchor="middle">N samples</text><text class="d-al" x="385" y="86" text-anchor="middle">Part 2</text></a>
+            <a href="#features"><rect class="d-box" x="474" y="30" width="134" height="64" rx="8"/><text class="d-t" x="541" y="53" text-anchor="middle">Frames</text><text class="d-s" x="541" y="70" text-anchor="middle">size K, hop H</text><text class="d-al" x="541" y="86" text-anchor="middle">Part 2</text></a>
+            <a href="#time"><rect class="d-box-acc" x="630" y="30" width="134" height="64" rx="8"/><text class="d-t" x="697" y="53" text-anchor="middle">AE · RMS · ZCR</text><text class="d-s" x="697" y="70" text-anchor="middle">one value per frame</text><text class="d-al" x="697" y="86" text-anchor="middle">Part 3</text></a>
+            <a href="#features"><rect class="d-box" x="786" y="30" width="134" height="64" rx="8"/><text class="d-t" x="853" y="53" text-anchor="middle">Aggregate</text><text class="d-s" x="853" y="70" text-anchor="middle">mean, median, GMM</text><text class="d-al" x="853" y="86" text-anchor="middle">Part 2</text></a>
+
+            <!-- row 2 -->
+            <a href="#features"><rect class="d-box" x="6" y="146" width="134" height="64" rx="8"/><text class="d-t" x="73" y="169" text-anchor="middle">Hann window</text><text class="d-s" x="73" y="186" text-anchor="middle">taper frame edges</text><text class="d-al" x="73" y="202" text-anchor="middle">Parts 2, 6</text></a>
+            <a href="#dft"><rect class="d-box" x="162" y="146" width="134" height="64" rx="8"/><text class="d-t" x="229" y="169" text-anchor="middle">FFT per frame</text><text class="d-s" x="229" y="186" text-anchor="middle">N log N, not N²</text><text class="d-al" x="229" y="202" text-anchor="middle">Parts 4, 5</text></a>
+            <a href="#stft"><rect class="d-box" x="318" y="146" width="134" height="64" rx="8"/><text class="d-t" x="385" y="169" text-anchor="middle">STFT S(m, k)</text><text class="d-s" x="385" y="186" text-anchor="middle">complex matrix</text><text class="d-al" x="385" y="202" text-anchor="middle">Part 6</text></a>
+            <a href="#stft"><rect class="d-box" x="474" y="146" width="134" height="64" rx="8"/><text class="d-t" x="541" y="169" text-anchor="middle">Spectrogram Y</text><text class="d-s" x="541" y="186" text-anchor="middle">Y = |S|², power</text><text class="d-al" x="541" y="202" text-anchor="middle">Part 6</text></a>
+            <a href="#stft"><rect class="d-box-acc" x="630" y="146" width="134" height="64" rx="8"/><text class="d-t" x="697" y="169" text-anchor="middle">Log spectrogram</text><text class="d-s" x="697" y="186" text-anchor="middle">power_to_db → dB</text><text class="d-al" x="697" y="202" text-anchor="middle">Part 6</text></a>
+            <a href="#features"><rect class="d-off" x="786" y="146" width="134" height="64" rx="8"/><text class="d-t" x="853" y="169" text-anchor="middle">Deep learning</text><text class="d-s" x="853" y="186" text-anchor="middle">spectrogram as image</text><text class="d-al" x="853" y="202" text-anchor="middle">Parts 2, 8</text></a>
+
+            <!-- row 3 -->
+            <rect class="d-box-acc" x="6" y="270" width="20" height="12" rx="3"/><text class="d-s" x="34" y="280">a feature a model can use</text>
+            <rect class="d-box" x="6" y="290" width="20" height="12" rx="3"/><text class="d-s" x="34" y="300">a processing step</text>
+            <rect class="d-off" x="6" y="310" width="20" height="12" rx="3"/><text class="d-s" x="34" y="320">where the features go</text>
+            <a href="#spectral"><rect class="d-box-acc" x="318" y="262" width="134" height="64" rx="8"/><text class="d-t" x="385" y="285" text-anchor="middle">BER · SC · BW</text><text class="d-s" x="385" y="302" text-anchor="middle">one value per frame</text><text class="d-al" x="385" y="318" text-anchor="middle">Part 9</text></a>
+            <a href="#mel"><rect class="d-box" x="474" y="262" width="134" height="64" rx="8"/><text class="d-t" x="541" y="285" text-anchor="middle">Mel spectrogram</text><text class="d-s" x="541" y="302" text-anchor="middle">M · Y, 40–128 bands</text><text class="d-al" x="541" y="318" text-anchor="middle">Part 7</text></a>
+            <a href="#mel"><rect class="d-box-acc" x="630" y="262" width="134" height="64" rx="8"/><text class="d-t" x="697" y="285" text-anchor="middle">Log-mel</text><text class="d-s" x="697" y="302" text-anchor="middle">power_to_db → dB</text><text class="d-al" x="697" y="318" text-anchor="middle">Part 7</text></a>
+            <a href="#mfcc"><rect class="d-box-acc" x="786" y="262" width="134" height="64" rx="8"/><text class="d-t" x="853" y="285" text-anchor="middle">MFCCs</text><text class="d-s" x="853" y="302" text-anchor="middle">DCT, keep first 13</text><text class="d-al" x="853" y="318" text-anchor="middle">Part 8</text></a>
+          </svg>
+        </div>
+        <figcaption><b>Two paths from the same frames.</b> The time-domain path computes features straight from the samples. The frequency-domain path windows each frame and takes its FFT, which gives the STFT; everything after that (spectrograms, mel spectrograms, MFCCs, BER, centroid, bandwidth) is computed from the STFT, one column per frame. Per-frame values can be pooled over a clip (mean, median, GMM) for traditional ML, or the whole log or log-mel spectrogram goes into a deep network.</figcaption>
+      </figure>
+    </section>
+
+    <!-- ============================== NUMBERS ============================== -->
+    <section id="numbers">
+      <div class="sec-head"><h2>Numbers to remember</h2></div>
+      <div class="tbl-wrap">
+        <table class="numbers mini">
+          <thead><tr><th>What</th><th>Value</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="3">Sound and hearing</td></tr>
+            <tr><td>Hearing range</td><td>about 20 Hz to 20,000 Hz</td><td><a href="asp-01.html#hearing">Part 1</a></td></tr>
+            <tr><td>A4 and middle C</td><td>MIDI 69 = 440 Hz; MIDI 60 (C4) = 261.6 Hz</td><td><a href="asp-01.html#pitch-formula">Part 1</a></td></tr>
+            <tr><td>Semitone, octave</td><td>× \(2^{1/12} \approx 1.059\) = 100 cents; × 2 = 1200 cents; we notice 10–25 cents</td><td><a href="asp-01.html#pitch-formula">Part 1</a></td></tr>
+            <tr><td>Hearing and pain</td><td>\(10^{-12}\) W/m² = 0 dB; 10 W/m² = 130 dB</td><td><a href="asp-01.html#decibels">Part 1</a></td></tr>
+            <tr><td>Doubling intensity</td><td>+3 dB (\(10\log_{10}2 = 3.01\)); × 10 intensity = +10 dB</td><td><a href="asp-01.html#decibels">Part 1</a></td></tr>
+            <tr class="grp"><td colspan="3">Digital audio</td></tr>
+            <tr><td>CD audio</td><td>44,100 Hz, 16 bit; Nyquist 22,050 Hz</td><td><a href="asp-02.html#nyquist">Part 2</a></td></tr>
+            <tr><td>16-bit samples</td><td>\(2^{16}\) = 65,536 levels; SQNR ≈ 6.02 × 16 ≈ 96 dB</td><td><a href="asp-02.html#dynamic-range">Part 2</a></td></tr>
+            <tr><td>One minute of CD audio</td><td>≈ 5.05 MiB (5.29 MB) per channel; stereo doubles it</td><td><a href="asp-02.html#memory">Part 2</a></td></tr>
+            <tr><td>Time resolution of hearing</td><td>≈ 10 ms; one sample at 44.1 kHz lasts 0.0227 ms</td><td><a href="asp-02.html#frames">Part 2</a></td></tr>
+            <tr class="grp"><td colspan="3">Frames and spectra</td></tr>
+            <tr><td>Frame sizes</td><td>powers of 2, 256 to 8192 (so the FFT is fast)</td><td><a href="asp-02.html#frames">Part 2</a></td></tr>
+            <tr><td>Frame durations</td><td>512 at 44.1 kHz = 11.6 ms; 1024 at 22,050 Hz = 46.4 ms; 2048 at 22,050 Hz = 92.9 ms</td><td><a href="asp-02.html#frames">Part 2</a></td></tr>
+            <tr><td>Bins per frame</td><td>\(K/2 + 1\), from 0 Hz to Nyquist, \(s_r/K\) Hz apart (2048 → 1025 bins, 10.8 Hz)</td><td><a href="asp-06.html#outputs">Part 6</a></td></tr>
+            <tr><td>librosa defaults</td><td>sr = 22,050 Hz; n_fft = 2048; hop = 512; n_mels = 128; n_mfcc = 20 (the course passes 13)</td><td><a href="asp-03.html#v8-setup">Parts 3–8</a></td></tr>
+            <tr><td>30 s clip in the notebooks</td><td>661,500 samples → 1292 frames at hop 512</td><td><a href="asp-03.html#v8-basics">Part 3</a></td></tr>
+            <tr><td>FFT cost</td><td>about \(N\log_2 N\) operations instead of \(N^2\)</td><td><a href="asp-05.html#fft">Part 5</a></td></tr>
+            <tr class="grp"><td colspan="3">Mel, MFCC and spectral features</td></tr>
+            <tr><td>Mel bands</td><td>40 to about 128; a hyperparameter (88 piano keys as a guide)</td><td><a href="asp-07.html#n-bands">Part 7</a></td></tr>
+            <tr><td>Mel anchor</td><td>1000 Hz = 1000 mel</td><td><a href="asp-07.html#mel-scale">Part 7</a></td></tr>
+            <tr><td>MFCCs</td><td>first 12–13; with Δ and ΔΔ, 39 numbers per frame</td><td><a href="asp-08.html#how-many">Part 8</a></td></tr>
+            <tr><td>BER split</td><td>2000 Hz is usual → bin 185 (22,050 Hz, 1025 bins)</td><td><a href="asp-09.html#split-bin">Part 9</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================== CALCULATOR ============================== -->
+    <section id="calc">
+      <div class="sec-head"><h2>Frame and bin calculator</h2></div>
+      <p>Most exam-style questions in this course are about these few numbers. Pick a setting and read off frame lengths, bins and array shapes. The defaults are the notebooks' 30-second clips.</p>
+      <div class="calc">
+        <div class="controls">
+          <label>Sample rate
+            <select id="c-sr"><option value="16000">16,000 Hz</option><option value="22050" selected>22,050 Hz</option><option value="44100">44,100 Hz</option><option value="48000">48,000 Hz</option></select>
+          </label>
+          <label>Frame size K (n_fft)
+            <select id="c-k"><option>256</option><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option></select>
+          </label>
+          <label>Hop length H
+            <select id="c-h"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option><option>4096</option></select>
+          </label>
+          <label>Duration (s)
+            <input type="number" id="c-dur" value="30" min="0.1" max="3600" step="0.1">
+          </label>
+          <label>BER split (Hz)
+            <input type="number" id="c-split" value="2000" min="0" max="24000" step="100">
+          </label>
+        </div>
+        <div class="readouts sm" aria-live="polite">
+          <div><span class="k">Samples N</span><span class="v" id="o-n">–</span></div>
+          <div><span class="k">Nyquist \(s_r/2\)</span><span class="v" id="o-nyq">–</span></div>
+          <div><span class="k">Frame lasts \(K/s_r\)</span><span class="v" id="o-frame">–</span></div>
+          <div><span class="k">Hop lasts \(H/s_r\)</span><span class="v" id="o-hop">–</span></div>
+          <div><span class="k">Overlap \(1 - H/K\)</span><span class="v" id="o-ov">–</span></div>
+          <div><span class="k">Bins \(K/2+1\)</span><span class="v" id="o-bins">–</span></div>
+          <div><span class="k">Bin spacing \(s_r/K\)</span><span class="v" id="o-df">–</span></div>
+          <div><span class="k">Frames, librosa \(1+\lfloor N/H \rfloor\)</span><span class="v mine" id="o-fc">–</span></div>
+          <div><span class="k">Frames, no padding</span><span class="v" id="o-fn">–</span></div>
+          <div><span class="k">STFT shape</span><span class="v mine" id="o-shape">–</span></div>
+          <div><span class="k">MFCC + Δ + ΔΔ</span><span class="v" id="o-mfcc">–</span></div>
+          <div><span class="k">BER split bin</span><span class="v" id="o-split">–</span></div>
+        </div>
+        <p class="status" id="c-status"></p>
+      </div>
+    </section>
+
+    <!-- ============================== SOUND ============================== -->
+    <section id="sound">
+      <div class="sec-head"><div class="eyebrow">Part 1 · V1–V3</div><h2>Sound</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx"><span class="lbl">Sine wave</span>\[ y(t) = A\sin(2\pi f t + \varphi), \quad f = \tfrac{1}{T} \]</div>
+          <div class="fx"><span class="lbl">Interval in cents</span>\[ 1200 \log_2 \frac{f_2}{f_1} \]</div>
+          <div class="fx wide"><span class="lbl">MIDI note to frequency, and back</span><div class="pair">\[ F(p) = 2^{\frac{p-69}{12}}\cdot 440\ \text{Hz} \]\[ p = 69 + 12\log_2\frac{f}{440} \]</div></div>
+          <div class="fx wide"><span class="lbl">Intensity level</span><div class="pair">\[ \text{dB}(I) = 10\log_{10}\frac{I}{I_{TOH}} \]\[ I_{TOH} = 10^{-12}\ \tfrac{\text{W}}{\text{m}^2} \]</div></div>
+        </div>
+        <ul class="pts">
+          <li><b>Sound is a mechanical wave:</b> compressions and rarefactions of air. The waveform is pressure deviation against time; it is periodic (sines, complex tones) or aperiodic (noise, transients).</li>
+          <li><b>Frequency ↔ pitch, amplitude ↔ loudness.</b> Pitch is perceived logarithmically: an octave doubles the frequency, a semitone multiplies it by \(2^{1/12}\).</li>
+          <li><b>Power</b> (W, all directions) → <b>intensity</b> (W/m²) → decibels. <b>Loudness</b> is perceived intensity, measured in phons; it depends on frequency, duration and age (equal-loudness contours).</li>
+          <li><b>Timbre</b> is what still differs at equal pitch, intensity and duration. Three ingredients: the <b>amplitude envelope</b> (ADSR: attack, decay, sustain, release), <b>harmonic content</b> (fundamental plus partials at integer multiples; inharmonicity is a deviation from them) and <b>modulation</b> (vibrato = frequency modulation, tremolo = amplitude modulation).</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=bnHHVo3j124&amp;t=430s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V2 · 7:10 sine</a> <a class="ts" href="https://www.youtube.com/watch?v=bnHHVo3j124&amp;t=1225s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V2 · 20:25 MIDI formula</a> <a class="ts" href="https://www.youtube.com/watch?v=Jkoysm1fHUw&amp;t=200s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V3 · 3:20 decibels</a> <a class="ts" href="https://www.youtube.com/watch?v=Jkoysm1fHUw&amp;t=885s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V3 · 14:45 timbre</a></div>
+          <a class="more" href="asp-01.html">Full notes: Part 1 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== DIGITAL ============================== -->
+    <section id="digital">
+      <div class="sec-head"><div class="eyebrow">Part 2 · V4</div><h2>Digital audio</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx"><span class="lbl">Sampling</span>\[ t_n = nT, \quad s_r = \frac{1}{T} \]</div>
+          <div class="fx"><span class="lbl">Nyquist frequency</span>\[ f_N = \frac{s_r}{2} \]</div>
+          <div class="fx"><span class="lbl">Quantization with Q bits</span>\[ 2^Q \text{ levels}, \quad \text{SQNR} \approx 6.02\,Q\ \text{dB} \]</div>
+          <div class="fx"><span class="lbl">Memory per channel</span>\[ \frac{Q \cdot s_r \cdot \text{seconds}}{8}\ \text{bytes} \]</div>
+        </div>
+        <ul class="pts">
+          <li><b>Analog</b> is continuous in time and amplitude; <b>digital</b> is a sequence of samples, each one of a finite set of values. The <b>ADC</b> samples (time) and quantizes (amplitude), after an anti-aliasing filter; the <b>DAC</b> plays it back. PCM is another name for the digital signal.</li>
+          <li><b>Why 44.1 kHz:</b> its Nyquist frequency, 22,050 Hz, sits just above the 20 kHz limit of hearing.</li>
+          <li><b>Aliasing:</b> a component above \(f_N\) gives the same samples as a lower frequency and comes back folded below \(f_N\) (sampled at 1000 Hz, a 600 Hz tone shows up at 400 Hz). The fix is a low-pass filter before sampling.</li>
+          <li><b>Bit depth</b> sets the resolution and the dynamic range: 16 bits give 65,536 levels and about 96 dB.</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=501s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 8:21 Nyquist</a> <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=636s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 10:36 aliasing</a> <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=867s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 14:27 quantization</a> <a class="ts" href="https://www.youtube.com/watch?v=daB9naGBVv4&amp;t=1133s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V4 · 18:53 SQNR</a></div>
+          <a class="more" href="asp-02.html#analog-digital">Full notes: Part 2 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== FEATURES ============================== -->
+    <section id="features">
+      <div class="sec-head"><div class="eyebrow">Part 2 · V5–V6</div><h2>Audio features and framing</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx"><span class="lbl">Frame duration</span>\[ d_f = \frac{K}{s_r} \]</div>
+          <div class="fx"><span class="lbl">Hann window, k = 0 … K − 1</span>\[ w(k) = 0.5\left(1 - \cos\frac{2\pi k}{K-1}\right) \]</div>
+          <div class="fx"><span class="lbl">Windowed frame</span>\[ s_w(k) = s(k)\cdot w(k) \]</div>
+          <div class="fx"><span class="lbl">Whole frames in N samples</span>\[ 1 + \left\lfloor \frac{N - K}{H} \right\rfloor \]</div>
+        </div>
+        <ul class="pts">
+          <li><b>Five ways to sort features.</b> Level of abstraction: low (AE, energy, centroid, ZCR), mid (onsets, MFCCs), high (key, chords, tempo, genre, mood). Temporal scope: instantaneous (20–100 ms), segment (2–20 s), global. Music aspect: beat, timbre, pitch, harmony. <b>Signal domain</b>: time, frequency, time–frequency (the one the course follows). ML approach: hand-picked features for traditional ML, spectrograms or raw audio for deep learning.</li>
+          <li><b>Three eras of audio systems:</b> DSP with rules → traditional ML with feature engineering → deep learning with automatic feature extraction.</li>
+          <li><b>Time-domain pipeline:</b> ADC → framing → feature per frame → aggregate (mean, median, sum, GMM). <b>Frequency-domain pipeline:</b> ADC → framing → windowing → Fourier transform → feature → aggregate.</li>
+          <li><b>Why frames:</b> one sample (0.0227 ms) is far below the ~10 ms we can hear; a frame is long enough to be perceivable. Sizes are powers of 2 for the FFT.</li>
+          <li><b>Spectral leakage:</b> a frame that is not a whole number of periods has a jump at its ends, which adds spurious frequencies. A window tapers the ends to zero; it also throws away signal there, so frames <b>overlap</b> (hop \(H \lt K\)).</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=ZZ9u1vUtcIA&amp;t=505s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V5 · 8:25 signal domain</a> <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=175s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 2:55 frames</a> <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=673s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 11:13 leakage</a> <a class="ts" href="https://www.youtube.com/watch?v=8A-W1xk7qs8&amp;t=1025s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V6 · 17:05 overlap</a></div>
+          <a class="more" href="asp-02.html#why-features">Full notes: Part 2 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== TIME DOMAIN ============================== -->
+    <section id="time">
+      <div class="sec-head"><div class="eyebrow">Part 3 · V7–V9</div><h2>Time-domain features</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx"><span class="lbl">Amplitude envelope, frame t</span>\[ AE_t = \max_{k\,=\,tK}^{(t+1)K - 1} s(k) \]</div>
+          <div class="fx"><span class="lbl">Root-mean-square energy</span>\[ RMS_t = \sqrt{\frac{1}{K}\sum_{k=tK}^{(t+1)K-1} s(k)^2} \]</div>
+          <div class="fx wide"><span class="lbl">Zero-crossing rate, k over frame t</span>\[ ZCR_t = \frac12 \sum_{k} \bigl\lvert \operatorname{sgn} s(k) - \operatorname{sgn} s(k+1) \bigr\rvert \]</div>
+          <div class="fx wide"><span class="lbl">Pure tone of frequency f</span>\[ \text{crossings per frame} \approx \frac{2fK}{s_r} \]</div>
+        </div>
+        <ul class="pts">
+          <li>All three are <b>low-level and instantaneous</b>: one value per frame, so a clip becomes a curve.</li>
+          <li><b>AE</b> is the largest sample in the frame: a rough loudness that one outlier can decide. Used for onset detection and genre classification. librosa has no function for it; the course writes it from scratch.</li>
+          <li><b>RMS</b> uses every sample, so it tracks loudness and is less sensitive to outliers. Used for audio segmentation and genre classification.</li>
+          <li><b>ZCR</b> counts sign changes. Used to tell percussive sounds (erratic ZCR) from pitched ones (stable ZCR), for rough monophonic pitch estimation, and for voiced (low ZCR) versus unvoiced (high ZCR) speech. Noise has a high ZCR.</li>
+          <li>Notebooks: K = 1024, H = 512 at 22,050 Hz; a 30 s clip has 661,500 samples and 1292 frames.</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=SRrQ_v-OOSg&amp;t=110s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V7 · 1:50 AE</a> <a class="ts" href="https://www.youtube.com/watch?v=SRrQ_v-OOSg&amp;t=492s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V7 · 8:12 RMS</a> <a class="ts" href="https://www.youtube.com/watch?v=SRrQ_v-OOSg&amp;t=745s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V7 · 12:25 ZCR</a> <a class="ts" href="https://www.youtube.com/watch?v=EycaSbIRx-0&amp;t=1446s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V9 · 24:06 voice vs noise</a></div>
+          <a class="more" href="asp-03.html">Full notes: Part 3 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== FOURIER ============================== -->
+    <section id="fourier">
+      <div class="sec-head"><div class="eyebrow">Part 4 · V10–V12</div><h2>The Fourier transform and complex numbers</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx wide"><span class="lbl">Intuition: best match with a sinusoid at f, over all phases</span><div class="pair">\[ d_f = \max_{\varphi\in[0,1)} \int s(t)\sin\big(2\pi(ft-\varphi)\big)\,dt \]\[ \varphi_f = \text{the } \varphi \text{ that gives } d_f \]</div></div>
+          <div class="fx"><span class="lbl">Complex number, two forms</span>\[ c = a + ib = |c|\,e^{i\gamma} \]</div>
+          <div class="fx"><span class="lbl">Modulus and angle</span>\[ |c| = \sqrt{a^2+b^2}, \quad \gamma = \arctan\tfrac{b}{a} \]</div>
+          <div class="fx"><span class="lbl">Euler's formula</span>\[ e^{i\gamma} = \cos\gamma + i\sin\gamma \]</div>
+          <div class="fx"><span class="lbl">Euler's identity</span>\[ e^{i\pi} + 1 = 0 \]</div>
+          <div class="fx wide"><span class="lbl">Fourier transform and its inverse</span><div class="pair">\[ \hat g(f) = \int g(t)\, e^{-i2\pi ft}\,dt \]\[ g(t) = \int c_f\, e^{i2\pi ft}\,df \]</div></div>
+          <div class="fx wide"><span class="lbl">Magnitude and phase in one coefficient</span><div class="pair">\[ c_f = \hat g(f) = \frac{d_f}{\sqrt2}\, e^{-i2\pi\varphi_f} \]\[ d_f = \sqrt2\,\lvert \hat g(f)\rvert \]\[ \varphi_f = -\frac{\gamma_f}{2\pi} \]</div></div>
+        </div>
+        <ul class="pts">
+          <li><b>A prism for sound:</b> the FT splits a signal into pure tones. For each frequency it keeps a <b>magnitude</b> (how much of that tone) and a <b>phase</b> (how it is shifted).</li>
+          <li><b>Similarity</b> = the area under signal × sinusoid. Slide the phase until the area is largest: that area is the magnitude, that shift the phase.</li>
+          <li><b>Complex numbers</b> pack magnitude and phase into one number. The complex FT wraps the signal around the origin at speed f; its centre of gravity, summed (integrated), is \(\hat g(f)\).</li>
+          <li><b>Inverse FT:</b> add up the pure tones, each weighted and phase-shifted by its coefficient, to rebuild the signal. Additive synthesis is a simplified cousin.</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=XQ45IgG6rJ4&amp;t=1104s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V10 · 18:24 similarity</a> <a class="ts" href="https://www.youtube.com/watch?v=DgF4m0AWCgA&amp;t=902s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V11 · 15:02 Euler</a> <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=512s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 8:32 complex FT</a> <a class="ts" href="https://www.youtube.com/watch?v=KxRmbtJWUzI&amp;t=965s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V12 · 16:05 winding</a></div>
+          <a class="more" href="asp-04.html">Full notes: Part 4 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== DFT ============================== -->
+    <section id="dft">
+      <div class="sec-head"><div class="eyebrow">Part 5 · V13–V14</div><h2>The discrete Fourier transform and the FFT</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx wide"><span class="lbl">Discrete Fourier transform</span><div class="pair">\[ \hat x\!\left(\frac{k}{N}\right) = \sum_{n=0}^{N-1} x(n)\, e^{-i2\pi n\frac{k}{N}} \]\[ k = 0, 1, \dots, N-1 \]</div></div>
+          <div class="fx"><span class="lbl">Frequency of bin k</span>\[ F(k) = \frac{k}{NT} = \frac{k\,s_r}{N} \]</div>
+          <div class="fx"><span class="lbl">The mirror sits at Nyquist</span>\[ k = \frac{N}{2} \;\Rightarrow\; F = \frac{s_r}{2} \]</div>
+        </div>
+        <ul class="pts">
+          <li><b>Two hacks make it computable:</b> a finite signal (N samples) and a finite set of frequencies (N bins at \(k/N\)).</li>
+          <li><b>N samples in, N complex coefficients out.</b> Bins are \(s_r/N\) Hz apart. For a real signal the magnitude mirrors around \(k = N/2\), so keep bins 0 … N/2.</li>
+          <li><b>FFT:</b> the same DFT in about \(N\log_2 N\) operations instead of \(N^2\), fastest when N is a power of 2 (Cooley and Tukey, 1965).</li>
+          <li><b>NumPy:</b> <code>X = np.fft.fft(x)</code>, magnitude <code>np.abs(X)</code>; the phase is usually dropped in AI audio. One DFT of a whole sound is a single snapshot with no time information, which is why the STFT exists.</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=ZUi_jdOyxIQ&amp;t=566s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V13 · 9:26 two problems</a> <a class="ts" href="https://www.youtube.com/watch?v=ZUi_jdOyxIQ&amp;t=849s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V13 · 14:09 the DFT</a> <a class="ts" href="https://www.youtube.com/watch?v=ZUi_jdOyxIQ&amp;t=1078s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V13 · 17:58 mirror</a> <a class="ts" href="https://www.youtube.com/watch?v=R-5uxKTRjzM&amp;t=648s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V14 · 10:48 magnitude</a></div>
+          <a class="more" href="asp-05.html">Full notes: Part 5 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== STFT ============================== -->
+    <section id="stft">
+      <div class="sec-head"><div class="eyebrow">Part 6 · V15–V16</div><h2>STFT and spectrograms</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx wide"><span class="lbl">Short-time Fourier transform: frame m starts at sample mH</span>\[ S(m,k) = \sum_{n=0}^{N-1} x(n+mH)\, w(n)\, e^{-i2\pi n\frac{k}{N}} \]</div>
+          <div class="fx"><span class="lbl">Output shape (bins, frames)</span>\[ \left(\frac{K}{2}+1,\ \ \frac{\text{samples}-K}{H}+1\right) \]</div>
+          <div class="fx"><span class="lbl">Spectrogram (power)</span>\[ Y(m,k) = \lvert S(m,k)\rvert^2 \]</div>
+        </div>
+        <ul class="pts">
+          <li><b>Three parameters:</b> frame size K (512 to 8192), hop size H (256, 512, … or K/2, K/4, K/8) and the window (Hann about 90% of the time; the rectangular window is hardly used).</li>
+          <li><b>Time–frequency trade-off:</b> a larger frame gives finer frequency resolution and coarser time resolution; a smaller frame the reverse. Pick by task.</li>
+          <li><b>Spectrogram:</b> \(|S|^2\) drawn as a heat map, time across and frequency up. In dB (<code>librosa.power_to_db</code>) it is the log-amplitude spectrogram; with <code>y_axis="log"</code> in <code>specshow</code> it is log-frequency. Both are closer to how we hear.</li>
+          <li><b>Worked example:</b> 10,000 samples, K = 1000, H = 500 → (501, 19).</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=574s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 9:34 DFT to STFT</a> <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1045s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 17:25 outputs</a> <a class="ts" href="https://www.youtube.com/watch?v=-Yxj3yfvY-4&amp;t=1416s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V15 · 23:36 trade-off</a> <a class="ts" href="https://www.youtube.com/watch?v=3gzI4Z2OFgY&amp;t=742s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V16 · 12:22 log amplitude</a></div>
+          <a class="more" href="asp-06.html">Full notes: Part 6 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== MEL ============================== -->
+    <section id="mel">
+      <div class="sec-head"><div class="eyebrow">Part 7 · V17–V18</div><h2>Mel spectrograms</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx wide"><span class="lbl">Mel scale and its inverse</span><div class="pair">\[ m = 2595\log_{10}\!\left(1 + \frac{f}{700}\right) \]\[ f = 700\left(10^{m/2595} - 1\right) \]</div></div>
+          <div class="fx"><span class="lbl">Frequency to nearest bin</span>\[ k = \operatorname{round}\!\left(\frac{f\,K}{s_r}\right) \]</div>
+          <div class="fx"><span class="lbl">Apply the filter bank</span>\[ \text{Mel} = M\,Y \]</div>
+          <div class="fx wide"><span class="lbl">Shapes, for B bands and T frames</span><div class="pair">\[ M:\ (B,\ K/2+1) \]\[ Y:\ (K/2+1,\ T) \]\[ MY:\ (B,\ T) \]</div></div>
+        </div>
+        <ul class="pts">
+          <li><b>The ideal feature</b> is a time–frequency representation (a spectrogram has that), with perceptual amplitude (dB adds that) and perceptual frequency (only the mel scale adds that).</li>
+          <li><b>Recipe:</b> STFT → power spectrogram → mel filter bank → dB.</li>
+          <li><b>Filter bank in five steps:</b> convert the lowest and highest frequency to mels; space points evenly in mels, one per band; convert them back to Hz; round each to the nearest bin; draw a triangle per band (1 at its centre, 0 at the neighbouring centres).</li>
+          <li><b>Number of bands</b> is the main parameter and a hyperparameter: usually 40 to about 128. "It depends on the problem."</li>
+          <li><b>Used for</b> audio classification, mood recognition, genre and instrument classification; the standard input for deep learning.</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=298s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 4:58 mel scale</a> <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=755s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 12:35 filter bank</a> <a class="ts" href="https://www.youtube.com/watch?v=9GHCiiDLHQ4&amp;t=1374s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V17 · 22:54 matrix product</a> <a class="ts" href="https://www.youtube.com/watch?v=TdnVE5m3o_0&amp;t=388s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V18 · 6:28 librosa</a></div>
+          <a class="more" href="asp-07.html">Full notes: Part 7 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== MFCC ============================== -->
+    <section id="mfcc">
+      <div class="sec-head"><div class="eyebrow">Part 8 · V19–V20</div><h2>Cepstrum and MFCCs</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx"><span class="lbl">Cepstrum: a spectrum of a log spectrum</span>\[ C\big(x(t)\big) = \mathcal{F}^{-1}\Big[\log\big\lvert\mathcal{F}[x(t)]\big\rvert\Big] \]</div>
+          <div class="fx"><span class="lbl">First rhamonic gives the pitch</span>\[ q = \frac{1}{f_0} \]</div>
+          <div class="fx wide"><span class="lbl">Speech: glottal pulse e through vocal tract h</span><div class="pair">\[ x(t) = e(t) * h(t) \]\[ X(f) = E(f)\,H(f) \]\[ \log\lvert X\rvert = \log\lvert E\rvert + \log\lvert H\rvert \]</div></div>
+          <div class="fx wide"><span class="lbl">Delta and delta-delta</span><div class="pair">\[ \Delta c_n(t) = c_n(t) - c_n(t-1) \]\[ \Delta\Delta c_n(t) = \Delta c_n(t) - \Delta c_n(t-1) \]</div></div>
+        </div>
+        <ul class="pts">
+          <li><b>Quefrency</b> (in s or ms) is the cepstrum's x-axis. Harmonics make <b>rhamonic</b> peaks; a peak at 5 ms means \(f_0\) = 200 Hz.</li>
+          <li><b>Source–filter:</b> the glottal pulse carries pitch (spectral detail, high quefrency); the vocal tract shapes the <b>spectral envelope</b> and its <b>formants</b>, which identify the phoneme (low quefrency). The log turns the product into a sum, and a low-pass <b>lifter</b> keeps the envelope.</li>
+          <li><b>MFCC recipe:</b> waveform → DFT → log amplitude → mel filter bank → DCT → keep the first 12–13 (librosa applies the mel filters to power, then takes dB, then the DCT). Add Δ and ΔΔ for 39 numbers per frame.</li>
+          <li><b>Why a DCT, not an inverse DFT:</b> it is a simplified Fourier transform, gives real values, decorrelates the overlapping mel bands and compresses the spectrum into few numbers.</li>
+          <li><b>Pros:</b> capture the envelope (timbre, formants), ignore fine pitch detail, proven in speech and music. <b>Cons:</b> not robust to noise, heavy knowledge engineering, no exact inverse, so not for synthesis.</li>
+          <li><b>Used for</b> speech and speaker recognition, speaker diarization, genre and mood classification and auto-tagging. Not for chords: they are nearly pitch-invariant.</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=4_SH2nfbQZ8&amp;t=450s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V19 · 7:30 cepstrum</a> <a class="ts" href="https://www.youtube.com/watch?v=4_SH2nfbQZ8&amp;t=1545s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V19 · 25:45 convolution</a> <a class="ts" href="https://www.youtube.com/watch?v=4_SH2nfbQZ8&amp;t=2156s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V19 · 35:56 MFCC steps</a> <a class="ts" href="https://www.youtube.com/watch?v=4_SH2nfbQZ8&amp;t=2416s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V19 · 40:16 why DCT</a></div>
+          <a class="more" href="asp-08.html">Full notes: Part 8 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== SPECTRAL ============================== -->
+    <section id="spectral">
+      <div class="sec-head"><div class="eyebrow">Part 9 · V21–V23</div><h2>Frequency-domain features</h2></div>
+      <div class="sheet">
+        <div class="fx-grid">
+          <div class="fx"><span class="lbl">Band energy ratio (on power)</span>\[ \mathit{BER}_t = \frac{\sum_{n=1}^{F-1} m_t(n)^2}{\sum_{n=F}^{N} m_t(n)^2} \]</div>
+          <div class="fx"><span class="lbl">Spectral centroid</span>\[ \mathit{SC}_t = \frac{\sum_{n=1}^{N} m_t(n)\cdot n}{\sum_{n=1}^{N} m_t(n)} \]</div>
+          <div class="fx"><span class="lbl">Bandwidth (spectral spread)</span>\[ \mathit{BW}_t = \frac{\sum_{n=1}^{N} \lvert n - \mathit{SC}_t\rvert\, m_t(n)}{\sum_{n=1}^{N} m_t(n)} \]</div>
+          <div class="fx"><span class="lbl">Split frequency to bin</span>\[ F = \left\lfloor \frac{F_{\text{Hz}}}{(s_r/2)/N} \right\rfloor \]</div>
+        </div>
+        <ul class="pts">
+          <li><b>Pipeline:</b> waveform → STFT → one value per frame. \(m_t(n)\) is the magnitude at bin n in frame t; N is the number of bins (1025 for K = 2048).</li>
+          <li><b>BER</b> compares power below and above the split (often 2000 Hz). It is above 1 when low frequencies dominate: much higher for the Debussy clip than for the rock one. Used to tell music from speech, and for genre and mood.</li>
+          <li><b>Spectral centroid:</b> the centre of gravity of the magnitude spectrum, heard as <b>brightness</b>. Rock, EDM and pop tend to sit higher than acoustic music. Used in audio and music classification.</li>
+          <li><b>Bandwidth:</b> how far the energy spreads around the centroid; large when energy is spread out, smaller for acoustic pieces. Used for genre and mood.</li>
+          <li><b>librosa</b> returns centroid and bandwidth in Hz, shape (1, frames): take <code>[0]</code>. BER has no librosa function; the course writes it.</li>
+        </ul>
+        <div class="sheet-foot">
+          <div class="ts-row"><a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=160s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 2:40 BER</a> <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=489s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 8:09 centroid</a> <a class="ts" href="https://www.youtube.com/watch?v=3-bjAoAxQ9o&amp;t=649s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V21 · 10:49 bandwidth</a> <a class="ts" href="https://www.youtube.com/watch?v=8UJ8ZDR7yUs&amp;t=176s" target="_blank" rel="noopener"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0.5 L9.5 5 L1 9.5 Z"/></svg>V22 · 2:56 split bin</a></div>
+          <a class="more" href="asp-09.html">Full notes: Part 9 →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== PICKER ============================== -->
+    <section id="picker">
+      <div class="sec-head"><h2>Which feature, for what</h2></div>
+      <p>Every feature in the course on one row: what it measures and what the course says it is used for.</p>
+      <div class="tbl-wrap">
+        <table class="picker">
+          <thead><tr><th>Feature</th><th>Domain</th><th>Per frame t</th><th>Captures</th><th>Used for</th><th>librosa</th></tr></thead>
+          <tbody>
+            <tr><td>Amplitude envelope</td><td>time</td><td>\(\max s(k)\)</td><td>rough loudness; outlier-sensitive</td><td>onset detection, genre classification</td><td>none (from scratch)</td></tr>
+            <tr><td>RMS energy</td><td>time</td><td>\(\sqrt{\tfrac1K\sum s(k)^2}\)</td><td>loudness, robust to outliers</td><td>audio segmentation, genre classification</td><td><code>feature.rms</code></td></tr>
+            <tr><td>Zero-crossing rate</td><td>time</td><td>\(\tfrac12\sum\lvert\Delta\operatorname{sgn}\rvert\)</td><td>noisiness, rough pitch</td><td>percussive vs pitched, monophonic pitch, voiced vs unvoiced</td><td><code>feature.zero_crossing_rate</code></td></tr>
+            <tr><td>Band energy ratio</td><td>frequency</td><td>\(\dfrac{\text{power below }F}{\text{power from }F}\)</td><td>low vs high band balance</td><td>music vs speech, genre and mood</td><td>none (from scratch)</td></tr>
+            <tr><td>Spectral centroid</td><td>frequency</td><td>\(\dfrac{\sum m\,n}{\sum m}\)</td><td>brightness</td><td>audio and music classification</td><td><code>feature.spectral_centroid</code></td></tr>
+            <tr><td>Bandwidth</td><td>frequency</td><td>\(\dfrac{\sum \lvert n-\mathit{SC}\rvert\,m}{\sum m}\)</td><td>spread around the centroid</td><td>genre and mood classification</td><td><code>feature.spectral_bandwidth</code></td></tr>
+            <tr><td>Log spectrogram</td><td>time–frequency</td><td>\(10\log_{10}\lvert S\rvert^2\)</td><td>which frequencies, when</td><td>deep-learning input</td><td><code>stft</code> + <code>power_to_db</code></td></tr>
+            <tr><td>Log-mel spectrogram</td><td>time–frequency</td><td>\(\text{dB}(M\lvert S\rvert^2)\)</td><td>perceptual pitch and loudness</td><td>audio, mood, genre and instrument classification</td><td><code>feature.melspectrogram</code></td></tr>
+            <tr><td>MFCCs (+Δ, ΔΔ)</td><td>cepstral</td><td>DCT of log-mel</td><td>spectral envelope, timbre</td><td>speech and speaker recognition, diarization, genre, mood, tagging</td><td><code>feature.mfcc</code>, <code>feature.delta</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================== SHAPES ============================== -->
+    <section id="shapes">
+      <div class="sec-head"><h2>Shapes in librosa</h2></div>
+      <p>For a clip of N samples with frame size K and hop H. librosa centres its frames, so there are \(T = 1 + \lfloor N/H\rfloor\) of them (1292 for the 30 s clips).</p>
+      <div class="tbl-wrap">
+        <table class="shapes">
+          <thead><tr><th>Object</th><th>Call</th><th>Shape</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Signal</td><td><code>y, sr = librosa.load(path)</code></td><td>(N,)</td><td>mono float, resampled to 22,050 Hz; <code>sr=None</code> keeps the file's rate</td></tr>
+            <tr><td>Spectrum</td><td><code>np.fft.fft(y)</code></td><td>(N,)</td><td>complex; keep the first N/2 + 1</td></tr>
+            <tr><td>STFT</td><td><code>librosa.stft(y, n_fft=K, hop_length=H)</code></td><td>(K/2+1, T)</td><td>complex; 2048 → (1025, 1292)</td></tr>
+            <tr><td>Spectrogram</td><td><code>np.abs(S) ** 2</code></td><td>(K/2+1, T)</td><td>power; <code>power_to_db</code> for dB</td></tr>
+            <tr><td>Mel filter bank</td><td><code>librosa.filters.mel(sr=sr, n_fft=K, n_mels=B)</code></td><td>(B, K/2+1)</td><td>Slaney scale and area-normalized by default</td></tr>
+            <tr><td>Mel spectrogram</td><td><code>librosa.feature.melspectrogram(y=y, sr=sr, n_fft=K, hop_length=H, n_mels=B)</code></td><td>(B, T)</td><td>power by default (<code>power=2.0</code>)</td></tr>
+            <tr><td>MFCCs</td><td><code>librosa.feature.mfcc(y=y, n_mfcc=13, sr=sr)</code></td><td>(13, T)</td><td>from a 128-band log-mel</td></tr>
+            <tr><td>Δ, ΔΔ</td><td><code>librosa.feature.delta(mfccs)</code>, <code>order=2</code></td><td>(13, T) each</td><td>stack with <code>np.concatenate</code> → (39, T)</td></tr>
+            <tr><td>RMS, ZCR, SC, BW</td><td><code>librosa.feature.rms(…)[0]</code> and the like</td><td>(T,)</td><td>they return (1, T); <code>[0]</code> takes the row</td></tr>
+            <tr><td>Frame times</td><td><code>librosa.frames_to_time(range(T), hop_length=H)</code></td><td>(T,)</td><td>frame × H / sr seconds</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================== CODE ============================== -->
+    <section id="code">
+      <div class="sec-head"><h2>The course in one code cell</h2></div>
+      <p>The calls the notebooks use, in pipeline order. BER and AE have no librosa function, so they are written out as the course does.</p>
+      <div class="code-cap">Python · librosa and NumPy</div>
+<pre class="codeblock"><code><span class="kw">import</span> librosa, librosa.display
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+
+y, sr = librosa.load("clip.wav")        <span class="cm"># sr = 22050 by default</span>
+K, H = 2048, 512                          <span class="cm"># frame size (n_fft) and hop length</span>
+
+<span class="cm"># Part 3: time domain</span>
+ae  = np.array([max(y[i:i + K]) <span class="kw">for</span> i <span class="kw">in</span> range(0, len(y), H)])
+rms = librosa.feature.rms(y=y, frame_length=K, hop_length=H)[0]
+zcr = librosa.feature.zero_crossing_rate(y, frame_length=K, hop_length=H)[0]
+
+<span class="cm"># Part 5: one DFT of the whole signal</span>
+X = np.fft.fft(y)
+mag = np.abs(X)[:len(y) // 2 + 1]         <span class="cm"># drop the mirrored half</span>
+
+<span class="cm"># Part 6: STFT and spectrograms</span>
+S = librosa.stft(y, n_fft=K, hop_length=H)    <span class="cm"># complex, (K/2 + 1, frames)</span>
+Y = np.abs(S) ** 2                            <span class="cm"># power spectrogram</span>
+Y_db = librosa.power_to_db(Y)                 <span class="cm"># log-amplitude spectrogram</span>
+librosa.display.specshow(Y_db, sr=sr, hop_length=H, x_axis="time", y_axis="log")
+
+<span class="cm"># Part 7: mel spectrogram</span>
+mel = librosa.feature.melspectrogram(y=y, sr=sr, n_fft=K, hop_length=H, n_mels=90)
+log_mel = librosa.power_to_db(mel)
+
+<span class="cm"># Part 8: MFCCs and their derivatives</span>
+mfccs = librosa.feature.mfcc(y=y, n_mfcc=13, sr=sr)
+d1 = librosa.feature.delta(mfccs)
+d2 = librosa.feature.delta(mfccs, order=2)
+features = np.concatenate((mfccs, d1, d2))   <span class="cm"># (39, frames)</span>
+
+<span class="cm"># Part 9: frequency-domain features</span>
+split = int(np.floor(2000 / ((sr / 2) / Y.shape[0])))   <span class="cm"># 2000 Hz -> bin 185</span>
+ber = Y[:split].sum(axis=0) / Y[split:].sum(axis=0)
+sc = librosa.feature.spectral_centroid(y=y, sr=sr, n_fft=K, hop_length=H)[0]
+bw = librosa.feature.spectral_bandwidth(y=y, sr=sr, n_fft=K, hop_length=H)[0]
+
+t = librosa.frames_to_time(range(len(rms)), hop_length=H)   <span class="cm"># frame -> seconds</span></code></pre>
+      <p class="note">The BER line does in one step what the notebook's loop does frame by frame: sum the power in bins below the split, divide by the power from the split up. <code>Y.shape[0]</code> is the number of bins, which avoids the notebook's bug (see trap 6).</p>
+    </section>
+
+    <!-- ============================== TRAPS ============================== -->
+    <section id="traps">
+      <div class="sec-head"><h2>Traps and corrections</h2></div>
+      <p>Places where the slides, the captions or the notebooks slip, and where librosa's defaults differ from the formulas. Each one is explained in the full notes.</p>
+      <ol class="traps">
+        <li><b>The mel formula divides by 700.</b> Slides 13 and 24 of V17 print 500; with 500, 1000 Hz would be 1238 mel instead of 1000. <a href="asp-07.html#mel-scale">Part 7</a></li>
+        <li><b>Mel first, then decibels.</b> The slide lists the dB step before the mel step, but the code applies the filter bank to the power spectrogram and converts to dB last. Adding dB values would multiply powers. <a href="asp-07.html#recipe">Part 7</a></li>
+        <li><b>librosa's mel filters are not the slide's.</b> By default they use the Slaney mel scale and divide each triangle by its width. <code>htk=True, norm=None</code> gives the \(2595\log_{10}(1 + f/700)\) triangles. <a href="asp-07.html#v18-filters">Part 7</a></li>
+        <li><b>Two frame counts.</b> librosa pads K/2 samples at each end (<code>center=True</code>), giving \(1 + \lfloor N/H\rfloor\) frames. The slide formula \((N-K)/H + 1\) counts unpadded frames (<code>center=False</code>). <a href="asp-06.html#outputs">Part 6</a></li>
+        <li><b>Hann window indices.</b> The slides count k = 1 … K; with k = 0 … K − 1 both ends are exactly 0. librosa uses the periodic version, with K in place of K − 1. <a href="asp-06.html#hop-window">Part 6</a></li>
+        <li><b>The repository's BER notebook picks the wrong bin.</b> It passes <code>len(spectrogram[0])</code>, the number of frames (1292), as the number of bins (1025), so the 2000 Hz split lands on bin 234, about 2.52 kHz, instead of bin 185. Use <code>spectrogram.shape[0]</code>. <a href="asp-09.html#split-bin">Part 9</a></li>
+        <li><b>Power or magnitude.</b> BER squares the magnitudes (power); centroid and bandwidth use plain magnitudes. V14's notebook says "power spectrum" but plots the magnitude \(|\hat x|\). <a href="asp-09.html#centroid">Part 9</a>, <a href="asp-05.html#py-setup">Part 5</a></li>
+        <li><b>librosa's centroid and bandwidth are in Hz,</b> and its bandwidth is a weighted standard deviation (p = 2), not the slide's mean absolute distance from the centroid. <a href="asp-09.html#bw-librosa">Part 9</a></li>
+        <li><b>librosa's ZCR is a rate:</b> crossings in the frame divided by K. The slide's formula counts crossings. <a href="asp-03.html#v9-zcr">Part 3</a></li>
+        <li><b>Feature functions return (1, frames).</b> Take <code>[0]</code> to get a plain array of one value per frame. <a href="asp-03.html#v9-rms">Part 3</a></li>
+        <li><b>The amplitude envelope takes the largest signed sample,</b> so it traces the positive side of the waveform. Some texts use \(\max\lvert s(k)\rvert\). <a href="asp-03.html#v8-ae">Part 3</a></li>
+        <li><b>"5.05 MB" a minute is MiB.</b> The formula divides by \(1{,}048{,}576 = 2^{20}\); in decimal megabytes it is 5.29 MB, for one channel only. <a href="asp-02.html#memory">Part 2</a></li>
+        <li><b>Middle C is 261.6 Hz.</b> librosa's log-frequency ticks are powers of 2 (256, 512 Hz), so the partials sit a little off them: C5 is 523.3 Hz, not 512. <a href="asp-01.html#notebook">Part 1</a></li>
+        <li><b>The cepstrum takes the log of the amplitude spectrum,</b> \(\log\lvert\mathcal F[x]\rvert\); the slide drops the bars. Speech is a <b>convolution</b> \(e * h\) in time and a product \(E\cdot H\) in frequency; the slide writes a product in both. <a href="asp-08.html#ceps-math">Part 8</a></li>
+      </ol>
+    </section>
+
+    <!-- ============================== RECALL ============================== -->
+    <section id="recall">
+      <div class="sec-head"><h2>Rapid recall</h2></div>
+      <p>Cover the answer, say it out loud, then check. Printing opens all the answers.</p>
+      <div class="quiz">
+        <details><summary><span class="q">Q1</span><span>Why does CD audio use 44.1 kHz?</span><span class="tog"></span></summary><p>A digital signal can only carry frequencies up to its Nyquist frequency \(s_r/2\). At 44.1 kHz that is 22,050 Hz, just above the roughly 20 kHz limit of hearing.</p></details>
+        <details><summary><span class="q">Q2</span><span>A 600 Hz tone is sampled at 1000 Hz. What do you hear?</span><span class="tog"></span></summary><p>A 400 Hz tone. 600 Hz is above the Nyquist frequency of 500 Hz, so it aliases: it produces the same samples as \(1000 - 600 = 400\) Hz.</p></details>
+        <details><summary><span class="q">Q3</span><span>What is the frequency of MIDI note 60, and how many cents is one semitone?</span><span class="tog"></span></summary><p>\(F(60) = 2^{(60-69)/12}\cdot 440 = 2^{-0.75}\cdot 440 \approx 261.6\) Hz (middle C). A semitone is 100 cents, a frequency ratio of \(2^{1/12} \approx 1.059\).</p></details>
+        <details><summary><span class="q">Q4</span><span>The intensity doubles. By how much does the level in dB rise? And if it grows ten times?</span><span class="tog"></span></summary><p>\(10\log_{10}2 \approx 3\) dB for doubling; \(10\log_{10}10 = 10\) dB for ten times.</p></details>
+        <details><summary><span class="q">Q5</span><span>How long is a 1024-sample frame at 22,050 Hz, and how many frames does librosa give for a 30 s clip with hop 512?</span><span class="tog"></span></summary><p>\(1024/22{,}050 \approx 46.4\) ms. The clip has 661,500 samples, so \(1 + \lfloor 661{,}500/512\rfloor = 1292\) frames.</p></details>
+        <details><summary><span class="q">Q6</span><span>Why window each frame, and why do the frames then overlap?</span><span class="tog"></span></summary><p>A frame that is not a whole number of periods has a jump at its ends, which causes spectral leakage. The window tapers the ends to zero, but that throws away signal near the edges, so the frames overlap to cover it.</p></details>
+        <details><summary><span class="q">Q7</span><span>A DFT of N = 2048 samples at 22,050 Hz: how many bins are worth keeping, and how far apart are they?</span><span class="tog"></span></summary><p>\(N/2 + 1 = 1025\) bins, from 0 Hz to the Nyquist frequency, \(22{,}050/2048 \approx 10.8\) Hz apart. The other half mirrors them.</p></details>
+        <details><summary><span class="q">Q8</span><span>You want sharp timing for drum hits. Bigger or smaller frame?</span><span class="tog"></span></summary><p>Smaller. It improves time resolution at the cost of frequency resolution (fewer, wider bins). That is the time–frequency trade-off.</p></details>
+        <details><summary><span class="q">Q9</span><span>10,000 samples, K = 1000, H = 500. What shape does the STFT formula give?</span><span class="tog"></span></summary><p>\(K/2 + 1 = 501\) bins and \((10{,}000 - 1000)/500 + 1 = 19\) frames: (501, 19).</p></details>
+        <details><summary><span class="q">Q10</span><span>A filter bank of 10 mel bands for n_fft = 2048, applied to a spectrogram with 342 frames: what are the shapes?</span><span class="tog"></span></summary><p>\(M\) is (10, 1025), \(Y\) is (1025, 342), so \(MY\) is (10, 342).</p></details>
+        <details><summary><span class="q">Q11</span><span>What does a log-mel spectrogram have that a plain spectrogram lacks?</span><span class="tog"></span></summary><p>Perceptually relevant amplitude (decibels) and perceptually relevant frequency (mel bands). Both share the time–frequency view.</p></details>
+        <details><summary><span class="q">Q12</span><span>A cepstrum has its first rhamonic at a quefrency of 5 ms. What is the pitch?</span><span class="tog"></span></summary><p>\(f_0 = 1/q = 1/0.005\ \text{s} = 200\) Hz.</p></details>
+        <details><summary><span class="q">Q13</span><span>Why keep only the first 13 MFCCs, and why use a DCT?</span><span class="tog"></span></summary><p>The low coefficients describe the spectral envelope and formants (the vocal tract), which is what recognition needs; the higher ones are fine detail such as pitch. The DCT gives real values, decorrelates the overlapping mel bands and compresses the spectrum.</p></details>
+        <details><summary><span class="q">Q14</span><span>Classical versus rock: which has the higher BER, and which the higher centroid?</span><span class="tog"></span></summary><p>Classical has the far higher BER, since its power sits in the low bands. Rock has the higher centroid and bandwidth: it is brighter, with more energy spread into high frequencies.</p></details>
+        <details><summary><span class="q">Q15</span><span>Which time-domain feature separates voiced from unvoiced speech, and which way?</span><span class="tog"></span></summary><p>The zero-crossing rate: voiced segments have a lower ZCR, unvoiced (noisier) segments a higher one.</p></details>
+      </div>
+    </section>
+
+    <!-- PAGER:START --><nav class="pager" aria-label="Previous and next part"><a href="index.html#audio"><span class="dir">← All notes</span><span class="nm">Audio Signal Processing for Machine Learning</span></a><a class="next" href="asp-01.html"><span class="dir">Part 1 →</span><span class="nm">Sound, waveforms, intensity, loudness and timbre</span></a></nav><!-- PAGER:END -->
+  </main>
+</div>
+
+<footer class="foot">
+  <div class="foot-inner gutter">A summary of the notes on Valerio Velardo's <i>Audio Signal Processing for Machine Learning</i>, which were written from the videos' captions and the course's slides and notebooks (MIT licence). Timestamp links open the video at that moment. Not affiliated with Valerio Velardo or IIT Madras.</div>
+</footer>
+
+<script src="notes.js"></script>
+<script>
+(() => {
+  /* ---------- Print: open every answer, then restore ---------- */
+  const shut = [];
+  window.addEventListener('beforeprint', () => {
+    document.querySelectorAll('.quiz details:not([open])').forEach(d => { d.open = true; shut.push(d); });
+  });
+  window.addEventListener('afterprint', () => { while (shut.length) shut.pop().open = false; });
+  const pb = document.getElementById('print-btn');
+  if (pb) pb.addEventListener('click', () => window.print());
+
+  /* ---------- Frame and bin calculator ---------- */
+  const $ = id => document.getElementById(id);
+  if (!$('c-sr')) return;
+  const num = (v, d) => v.toLocaleString('en-US', { maximumFractionDigits: d });
+  const set = (id, s) => { $(id).textContent = s; };
+  const draw = () => {
+    const sr = +$('c-sr').value, K = +$('c-k').value, H = +$('c-h').value;
+    let dur = parseFloat($('c-dur').value); if (!(dur > 0)) dur = 0;
+    let split = parseFloat($('c-split').value); if (!(split >= 0)) split = 0;
+    const N = Math.round(dur * sr), bins = K / 2 + 1, nyq = sr / 2;
+    const fc = 1 + Math.floor(N / H);
+    const fn = N >= K ? 1 + Math.floor((N - K) / H) : 0;
+    const sb = Math.min(bins - 1, Math.floor(split / (nyq / bins)));
+    set('o-n', num(N, 0));
+    set('o-nyq', num(nyq, 0) + ' Hz');
+    set('o-frame', num(K / sr * 1000, 1) + ' ms');
+    set('o-hop', num(H / sr * 1000, 1) + ' ms');
+    set('o-ov', K > H ? Math.round((1 - H / K) * 100) + '%' : '0%');
+    set('o-bins', num(bins, 0));
+    set('o-df', num(sr / K, 2) + ' Hz');
+    set('o-fc', num(fc, 0));
+    set('o-fn', num(fn, 0));
+    set('o-shape', '(' + bins + ', ' + fc + ')');
+    set('o-mfcc', '(39, ' + fc + ')');
+    set('o-split', sb + ' ≈ ' + num(sb * sr / K, 0) + ' Hz');
+    let msg = `Each frame covers ${num(K / sr * 1000, 1)} ms and the next one starts ${num(H / sr * 1000, 1)} ms later; each bin is ${num(sr / K, 1)} Hz wide.`;
+    if (H > K) msg = 'The hop is longer than the frame, so samples between frames are skipped.';
+    else if (split > nyq) msg = 'The split is above the Nyquist frequency, so every bin counts as a low band.';
+    else if (N < K) msg = 'The clip is shorter than one frame; only librosa\'s padding produces frames.';
+    set('c-status', msg);
+  };
+  ['c-sr', 'c-k', 'c-h', 'c-dur', 'c-split'].forEach(id => $(id).addEventListener('input', draw));
+  draw();
+})();
+</script>
+</body>
+</html>

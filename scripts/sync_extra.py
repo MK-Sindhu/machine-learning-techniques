@@ -73,6 +73,7 @@ SERIES = [
     {
         "prefix": "asp-", "title": "Audio Signal Processing for Machine Learning", "label": "Audio for ML",
         "anchor": "audio", "marker": "AUDIO-MAP",
+        "cheat": ("asp-cheatsheet.html", "Cheat sheet: the whole course on one page", "The whole course on one page"),
         "pages": [
             (1, "Sound, waveforms, intensity, loudness and timbre", vids(1, 3)),
             (2, "Digital audio, and the audio features ML uses", vids(4, 6)),
@@ -105,6 +106,7 @@ def write_if_changed(path: Path, text: str) -> None:
 
 class Series:
     def __init__(self, cfg: dict, only: set[int] | None):
+        self.cheat = None  # optional (file, hub title, pager blurb) of a one-page summary, linked after the last part
         self.__dict__.update(cfg)
         self.only = only
         self.last = len(self.pages)
@@ -133,7 +135,15 @@ class Series:
             cell = f'<a href="{self.fname(n)}">{t}</a>' if self.ready(n) else t
             chip = '<span class="chip ready">Ready</span>' if self.ready(n) else '<span class="chip planned">Coming</span>'
             rows.append(f"<tr><td>{n:02d}</td><td>{cell}</td><td>{self.video_cell(segs)}</td><td>{chip}</td></tr>")
+        if self.cheat_ready():
+            f, title, _ = self.cheat
+            first, last = self.pages[0][2][0][3] or "", self.pages[-1][2][-1][3] or ""
+            span = f"{first}–{last}" if first and last else ""
+            rows.append(f'<tr><td>All</td><td><a href="{f}">{html.escape(title)}</a></td><td>{span}</td><td><span class="chip ready">Ready</span></td></tr>')
         return "\n" + "\n".join(rows) + "\n"
+
+    def cheat_ready(self) -> bool:
+        return bool(self.cheat) and (ROOT / self.cheat[0]).exists()
 
     def neighbours(self, n: int):
         prev = next((m for m in range(n - 1, 0, -1) if self.ready(m)), None)
@@ -147,6 +157,8 @@ class Series:
             bits += ['<span class="sep">·</span>', f'<a href="{self.fname(prev)}">← Part {prev}</a>']
         if nxt:
             bits += ['<span class="sep">·</span>', f'<a href="{self.fname(nxt)}">Part {nxt} →</a>']
+        if self.cheat_ready():
+            bits += ['<span class="sep">·</span>', f'<a href="{self.cheat[0]}">Cheat sheet</a>']
         return '<nav class="partnav" aria-label="Parts">' + "".join(bits) + "</nav>"
 
     def pager(self, n: int) -> str:
@@ -161,6 +173,8 @@ class Series:
             out.append(f'<a class="next" href="{self.fname(nxt)}"><span class="dir">Part {nxt} →</span><span class="nm">{html.escape(self.by_n[nxt][1])}</span></a>')
         elif n < self.last:
             out.append(f'<a class="next" href="{home}"><span class="dir">Part {n + 1} · coming</span><span class="nm">{html.escape(self.by_n[n + 1][1])}</span></a>')
+        elif self.cheat_ready():
+            out.append(f'<a class="next" href="{self.cheat[0]}"><span class="dir">Cheat sheet →</span><span class="nm">{html.escape(self.cheat[2])}</span></a>')
         else:
             out.append(f'<a class="next" href="{home}"><span class="dir">Finished →</span><span class="nm">Back to all notes</span></a>')
         out.append("</nav>")
